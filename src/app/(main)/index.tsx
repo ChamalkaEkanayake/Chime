@@ -1,0 +1,472 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
+import React, { useMemo, useState } from 'react';
+import {
+  FlatList,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { BrandLogo } from '@/components/BrandLogo';
+import { ChatListItem } from '@/components/ChatListItem';
+import { ChatThread } from '@/components/ChatThread';
+import { NewChatModal } from '@/components/NewChatModal';
+import { ThemeToggle } from '@/components/ThemeToggle';
+import { radii, spacing } from '@/constants/theme';
+import { useAuth } from '@/context/AuthContext';
+import { useChat } from '@/context/ChatContext';
+import { useTheme } from '@/context/ThemeContext';
+import type { ConversationPreview, User } from '@/types/chat';
+
+const SPLIT_BREAKPOINT = 768;
+
+export default function ChatsHomeScreen() {
+  const router = useRouter();
+  const { width } = useWindowDimensions();
+  const isSplitView = width >= SPLIT_BREAKPOINT;
+
+  const { colors } = useTheme();
+  const { user, signOut } = useAuth();
+  const {
+    conversations,
+    directoryUsers,
+    typingConversationIds,
+    startChatWithUser,
+  } = useChat();
+
+  const [searchQuery, setSearchQuery] = useState('');
+  const [activeConversationId, setActiveConversationId] = useState<
+    string | null
+  >(null);
+  const [newChatOpen, setNewChatOpen] = useState(false);
+
+  const filteredConversations = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return conversations;
+    return conversations.filter(
+      ({ peer, conversation }) =>
+        peer.displayName.toLowerCase().includes(q) ||
+        peer.username.toLowerCase().includes(q) ||
+        (conversation.lastMessageText ?? '').toLowerCase().includes(q)
+    );
+  }, [conversations, searchQuery]);
+
+  const activePreview = useMemo<ConversationPreview | null>(() => {
+    if (!activeConversationId) return null;
+    return (
+      conversations.find((c) => c.conversation.id === activeConversationId) ??
+      null
+    );
+  }, [conversations, activeConversationId]);
+
+  const openConversation = (preview: ConversationPreview) => {
+    if (isSplitView) {
+      setActiveConversationId(preview.conversation.id);
+    } else {
+      router.push({
+        pathname: '/chat/[id]',
+        params: { id: preview.conversation.id },
+      });
+    }
+  };
+
+  const handleSelectNewChatUser = async (peer: User) => {
+    setNewChatOpen(false);
+    const preview = await startChatWithUser(peer.id);
+    openConversation(preview);
+  };
+
+  const handleSignOut = async () => {
+    setActiveConversationId(null);
+    await signOut();
+    router.replace('/login');
+  };
+
+  if (!user) return null;
+
+  return (
+    <SafeAreaView
+      style={[styles.safe, { backgroundColor: colors.background }]}
+    >
+      <View style={styles.shell}>
+        {/* Left Sidebar / Mobile Chats List */}
+        <View
+          style={[
+            styles.sidebar,
+            isSplitView && styles.sidebarSplit,
+            {
+              backgroundColor: colors.surface,
+              borderRightColor: colors.border,
+            },
+          ]}
+        >
+          {/* App Header */}
+          <View
+            style={[
+              styles.header,
+              {
+                borderBottomColor: colors.divider,
+              },
+            ]}
+          >
+            <View style={styles.brandRow}>
+              <BrandLogo size={38} />
+              <View style={styles.userBadge}>
+                <Text style={[styles.appTitle, { color: colors.text }]}>
+                  Chime
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  style={[styles.handleText, { color: colors.textSecondary }]}
+                >
+                  {user.displayName} • @{user.username}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.headerActions}>
+              <Pressable
+                onPress={() => setNewChatOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="Start new chat"
+                style={({ pressed }) => [
+                  styles.iconBtn,
+                  {
+                    backgroundColor: colors.primarySoft,
+                    borderColor: colors.border,
+                    opacity: pressed ? 0.75 : 1,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="create-outline"
+                  size={18}
+                  color={colors.primary}
+                />
+              </Pressable>
+
+              <ThemeToggle compact />
+
+              <Pressable
+                onPress={handleSignOut}
+                accessibilityRole="button"
+                accessibilityLabel="Sign out"
+                style={({ pressed }) => [
+                  styles.iconBtn,
+                  {
+                    backgroundColor: colors.surfaceMuted,
+                    borderColor: colors.border,
+                    opacity: pressed ? 0.75 : 1,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="log-out-outline"
+                  size={18}
+                  color={colors.textSecondary}
+                />
+              </Pressable>
+            </View>
+          </View>
+
+          {/* Search */}
+          <View style={styles.searchWrap}>
+            <View
+              style={[
+                styles.searchBar,
+                {
+                  backgroundColor: colors.surfaceMuted,
+                  borderColor: colors.border,
+                },
+              ]}
+            >
+              <Ionicons name="search" size={17} color={colors.textMuted} />
+              <TextInput
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                placeholder="Search chats or @username..."
+                placeholderTextColor={colors.textMuted}
+                style={[styles.searchInput, { color: colors.text }]}
+              />
+              {searchQuery.length > 0 && (
+                <Pressable onPress={() => setSearchQuery('')} hitSlop={8}>
+                  <Ionicons
+                    name="close-circle"
+                    size={17}
+                    color={colors.textMuted}
+                  />
+                </Pressable>
+              )}
+            </View>
+          </View>
+
+          {/* Conversations List */}
+          <FlatList
+            data={filteredConversations}
+            keyExtractor={(item) => item.conversation.id}
+            renderItem={({ item }) => (
+              <ChatListItem
+                item={item}
+                currentUserId={user.id}
+                isActive={
+                  isSplitView && activeConversationId === item.conversation.id
+                }
+                isTyping={Boolean(typingConversationIds[item.conversation.id])}
+                onPress={() => openConversation(item)}
+              />
+            )}
+            contentContainerStyle={
+              filteredConversations.length === 0 ? styles.emptyList : undefined
+            }
+            ListEmptyComponent={
+              <View style={styles.emptyState}>
+                <Ionicons
+                  name="chatbubble-outline"
+                  size={34}
+                  color={colors.primary}
+                />
+                <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                  {searchQuery ? 'No matching chats' : 'No conversations yet'}
+                </Text>
+                <Text
+                  style={[styles.emptyBody, { color: colors.textSecondary }]}
+                >
+                  {searchQuery
+                    ? 'Try another name or @username.'
+                    : 'Tap the compose button to message a friend on Chime.'}
+                </Text>
+                {!searchQuery && (
+                  <Pressable
+                    onPress={() => setNewChatOpen(true)}
+                    style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+                  >
+                    <LinearGradient
+                      colors={[colors.peachStart, colors.peachEnd]}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={styles.newChatPill}
+                    >
+                      <Ionicons name="add" size={18} color="#FFFFFF" />
+                      <Text style={styles.newChatPillText}>New Chat</Text>
+                    </LinearGradient>
+                  </Pressable>
+                )}
+              </View>
+            }
+          />
+        </View>
+
+        {/* Desktop / PC Browser Right Pane */}
+        {isSplitView && (
+          <View
+            style={[styles.detailPane, { backgroundColor: colors.chatCanvas }]}
+          >
+            {activePreview ? (
+              <ChatThread preview={activePreview} />
+            ) : (
+              <View style={styles.welcomePane}>
+                <View
+                  style={[
+                    styles.welcomeCard,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <BrandLogo size={88} />
+                  <Text style={[styles.welcomeTitle, { color: colors.text }]}>
+                    Chime for Web & Mobile
+                  </Text>
+                  <Text
+                    style={[
+                      styles.welcomeSubtitle,
+                      { color: colors.textSecondary },
+                    ]}
+                  >
+                    Select a conversation on the left or start a new 1-on-1 chat.
+                    Built with Expo + React Native so you can test right here
+                    and ship to Android later.
+                  </Text>
+                  <Pressable
+                    onPress={() => setNewChatOpen(true)}
+                    style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
+                  >
+                    <LinearGradient
+                      colors={[colors.peachStart, colors.peachEnd]}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 1 }}
+                      style={styles.newChatPill}
+                    >
+                      <Ionicons
+                        name="chatbubble-ellipses-outline"
+                        size={17}
+                        color="#FFFFFF"
+                      />
+                      <Text style={styles.newChatPillText}>
+                        Start a New Chat
+                      </Text>
+                    </LinearGradient>
+                  </Pressable>
+                </View>
+              </View>
+            )}
+          </View>
+        )}
+      </View>
+
+      <NewChatModal
+        visible={newChatOpen}
+        users={directoryUsers}
+        onClose={() => setNewChatOpen(false)}
+        onSelectUser={handleSelectNewChatUser}
+      />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: {
+    flex: 1,
+  },
+  shell: {
+    flex: 1,
+    flexDirection: 'row',
+  },
+  sidebar: {
+    flex: 1,
+  },
+  sidebarSplit: {
+    flex: 0,
+    width: 370,
+    maxWidth: '40%',
+    minWidth: 310,
+    borderRightWidth: 1,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderBottomWidth: 1,
+    gap: spacing.sm,
+  },
+  brandRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  userBadge: {
+    flex: 1,
+    gap: 1,
+  },
+  appTitle: {
+    fontSize: 19,
+    fontWeight: '800',
+  },
+  handleText: {
+    fontSize: 12,
+    fontWeight: '500',
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  iconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: radii.full,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchWrap: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+  },
+  searchBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    paddingHorizontal: spacing.md,
+    height: 40,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    outlineStyle: 'none',
+  } as object,
+  emptyList: {
+    flexGrow: 1,
+  },
+  emptyState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.xl,
+    gap: spacing.sm,
+  },
+  emptyTitle: {
+    fontSize: 17,
+    fontWeight: '700',
+    marginTop: spacing.xs,
+  },
+  emptyBody: {
+    fontSize: 13,
+    textAlign: 'center',
+    lineHeight: 19,
+  },
+  newChatPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 11,
+    borderRadius: radii.full,
+    marginTop: spacing.sm,
+  },
+  newChatPillText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  detailPane: {
+    flex: 1,
+  },
+  welcomePane: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.xl,
+  },
+  welcomeCard: {
+    maxWidth: 400,
+    borderRadius: radii.xl,
+    borderWidth: 1,
+    padding: spacing.xxl,
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  welcomeTitle: {
+    fontSize: 22,
+    fontWeight: '800',
+    marginTop: spacing.xs,
+    textAlign: 'center',
+  },
+  welcomeSubtitle: {
+    fontSize: 14,
+    lineHeight: 21,
+    textAlign: 'center',
+  },
+});

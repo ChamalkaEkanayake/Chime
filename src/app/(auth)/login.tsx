@@ -1,0 +1,363 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Link, useRouter } from 'expo-router';
+import React, { useState } from 'react';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { BrandLogo } from '@/components/BrandLogo';
+import { ThemeToggle } from '@/components/ThemeToggle';
+import { radii, spacing } from '@/constants/theme';
+import { useAuth } from '@/context/AuthContext';
+import { useTheme } from '@/context/ThemeContext';
+import { DEMO_ACCOUNT_CREDENTIALS } from '@/services/mockData';
+
+export default function LoginScreen() {
+  const router = useRouter();
+  const { signIn } = useAuth();
+  const { colors } = useTheme();
+
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSignIn = async () => {
+    setError(null);
+    setSubmitting(true);
+    try {
+      await signIn({ email, password });
+      router.replace('/');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to sign in.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const fillDemoCredentials = () => {
+    setEmail(DEMO_ACCOUNT_CREDENTIALS.email);
+    setPassword(DEMO_ACCOUNT_CREDENTIALS.password);
+    setError(null);
+  };
+
+  return (
+    <SafeAreaView
+      style={[styles.safe, { backgroundColor: colors.background }]}
+    >
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.topBar}>
+            <ThemeToggle />
+          </View>
+
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <View style={styles.brandBlock}>
+              <BrandLogo size={84} />
+              <Text style={[styles.title, { color: colors.text }]}>
+                Welcome to Chime
+              </Text>
+              <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+                Warm, simple messaging built for local conversations
+              </Text>
+            </View>
+
+            {error && (
+              <View
+                style={[
+                  styles.errorBox,
+                  { backgroundColor: colors.dangerSoft },
+                ]}
+              >
+                <Ionicons
+                  name="alert-circle-outline"
+                  size={18}
+                  color={colors.danger}
+                />
+                <Text style={[styles.errorText, { color: colors.danger }]}>
+                  {error}
+                </Text>
+              </View>
+            )}
+
+            <View style={styles.form}>
+              <View style={styles.field}>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>
+                  Email
+                </Text>
+                <View
+                  style={[
+                    styles.inputWrap,
+                    {
+                      backgroundColor: colors.surfaceMuted,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="mail-outline"
+                    size={18}
+                    color={colors.textMuted}
+                  />
+                  <TextInput
+                    value={email}
+                    onChangeText={setEmail}
+                    placeholder="kavindu@chime.lk"
+                    placeholderTextColor={colors.textMuted}
+                    autoCapitalize="none"
+                    keyboardType="email-address"
+                    autoComplete="email"
+                    style={[styles.input, { color: colors.text }]}
+                  />
+                </View>
+              </View>
+
+              <View style={styles.field}>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>
+                  Password
+                </Text>
+                <View
+                  style={[
+                    styles.inputWrap,
+                    {
+                      backgroundColor: colors.surfaceMuted,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="lock-closed-outline"
+                    size={18}
+                    color={colors.textMuted}
+                  />
+                  <TextInput
+                    value={password}
+                    onChangeText={setPassword}
+                    placeholder="Enter your password"
+                    placeholderTextColor={colors.textMuted}
+                    secureTextEntry={!showPassword}
+                    autoComplete="password"
+                    onSubmitEditing={handleSignIn}
+                    style={[styles.input, { color: colors.text }]}
+                  />
+                  <Pressable
+                    onPress={() => setShowPassword((prev) => !prev)}
+                    hitSlop={8}
+                  >
+                    <Ionicons
+                      name={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                      size={18}
+                      color={colors.textMuted}
+                    />
+                  </Pressable>
+                </View>
+              </View>
+
+              <Pressable
+                onPress={handleSignIn}
+                disabled={submitting}
+                style={({ pressed }) => [
+                  styles.submitWrap,
+                  { opacity: submitting || pressed ? 0.85 : 1 },
+                ]}
+              >
+                <LinearGradient
+                  colors={[colors.peachStart, colors.peachEnd]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.submitButton}
+                >
+                  {submitting ? (
+                    <ActivityIndicator color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.submitText}>Sign In</Text>
+                  )}
+                </LinearGradient>
+              </Pressable>
+
+              <Pressable
+                onPress={fillDemoCredentials}
+                style={({ pressed }) => [
+                  styles.demoButton,
+                  {
+                    backgroundColor: colors.primarySoft,
+                    borderColor: colors.border,
+                    opacity: pressed ? 0.8 : 1,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name="sparkles-outline"
+                  size={16}
+                  color={colors.primary}
+                />
+                <Text style={[styles.demoText, { color: colors.primary }]}>
+                  Fill Demo Account (@kavindu)
+                </Text>
+              </Pressable>
+            </View>
+
+            <View style={styles.footerRow}>
+              <Text style={[styles.footerText, { color: colors.textSecondary }]}>
+                New to Chime?
+              </Text>
+              <Link href="/register" asChild>
+                <Pressable>
+                  <Text style={[styles.footerLink, { color: colors.primary }]}>
+                    Create Account
+                  </Text>
+                </Pressable>
+              </Link>
+            </View>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: {
+    flex: 1,
+  },
+  flex: {
+    flex: 1,
+  },
+  scrollContent: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  topBar: {
+    width: '100%',
+    maxWidth: 440,
+    alignItems: 'flex-end',
+    marginBottom: spacing.md,
+  },
+  card: {
+    width: '100%',
+    maxWidth: 440,
+    borderRadius: radii.xl,
+    borderWidth: 1,
+    padding: spacing.xl,
+    gap: spacing.lg,
+  },
+  brandBlock: {
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  title: {
+    fontSize: 24,
+    fontWeight: '800',
+    marginTop: spacing.xs,
+  },
+  subtitle: {
+    fontSize: 14,
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  errorBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
+    borderRadius: radii.md,
+  },
+  errorText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  form: {
+    gap: spacing.md,
+  },
+  field: {
+    gap: 6,
+  },
+  label: {
+    fontSize: 13,
+    fontWeight: '600',
+    marginLeft: 2,
+  },
+  inputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    paddingHorizontal: spacing.md,
+    height: 48,
+  },
+  input: {
+    flex: 1,
+    fontSize: 15,
+    outlineStyle: 'none',
+  } as object,
+  submitWrap: {
+    marginTop: spacing.xs,
+  },
+  submitButton: {
+    height: 48,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  submitText: {
+    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  demoButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 42,
+    borderRadius: radii.md,
+    borderWidth: 1,
+  },
+  demoText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  footerText: {
+    fontSize: 14,
+  },
+  footerLink: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+});

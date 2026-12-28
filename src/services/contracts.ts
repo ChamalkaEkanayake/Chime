@@ -1,0 +1,44 @@
+import type {
+  ConversationPreview,
+  Message,
+  SignInInput,
+  SignUpInput,
+  User,
+} from '@/types/chat';
+
+/**
+ * Auth contract designed so Phase 2 (Supabase Auth) can replace
+ * MockAuthService without modifying UI components or screens.
+ */
+export interface IAuthService {
+  getCurrentUser(): Promise<User | null>;
+  signIn(input: SignInInput): Promise<User>;
+  signUp(input: SignUpInput): Promise<User>;
+  signOut(): Promise<void>;
+}
+
+/**
+ * Chat contract designed so Phase 2 (Supabase Postgres + Realtime) can replace
+ * MockChatService without modifying UI components or screens.
+ */
+export interface IChatService {
+  listUsers(currentUserId: string): Promise<User[]>;
+  getUserById(userId: string): Promise<User | null>;
+  listConversations(currentUserId: string): Promise<ConversationPreview[]>;
+  getOrCreateConversation(
+    currentUserId: string,
+    peerId: string
+  ): Promise<ConversationPreview>;
+  listMessages(conversationId: string): Promise<Message[]>;
+  sendMessage(
+    conversationId: string,
+    senderId: string,
+    text: string
+  ): Promise<Message>;
+  markConversationRead(conversationId: string): Promise<void>;
+  generateMockReply(
+    conversationId: string,
+    peerId: string,
+    userText: string
+  ): Promise<Message | null>;
+}
