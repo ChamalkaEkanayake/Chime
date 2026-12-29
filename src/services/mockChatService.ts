@@ -8,6 +8,7 @@ import {
   buildSeedMessages,
 } from '@/services/mockData';
 import type {
+  BackupFrequency,
   BackupInfo,
   Conversation,
   ConversationPreview,
@@ -17,17 +18,28 @@ import type {
 
 const conversationsKey = (userId: string) => `chime.mock.conversations.${userId}.v1`;
 const messagesKey = (userId: string) => `chime.mock.messages.${userId}.v1`;
-const backupKey = (userId: string) => `chime.mock.backup.${userId}.v1`;
+const googleBackupKey = (userId: string) =>
+  `chime.mock.google_backup.${userId}.v1`;
 
 interface ChatStore {
   conversations: Conversation[];
   messagesByConv: Record<string, Message[]>;
 }
 
-interface StoredBackup {
-  createdAt: string;
-  store: ChatStore;
+interface StoredGoogleBackup {
+  googleAccountEmail: string | null;
+  lastBackupAt: string | null;
+  frequency: BackupFrequency;
+  wifiOnly: boolean;
+  snapshot?: ChatStore;
 }
+
+const DEFAULT_BACKUP_STATE: StoredGoogleBackup = {
+  googleAccountEmail: null,
+  lastBackupAt: null,
+  frequency: 'weekly',
+  wifiOnly: true,
+};
 
 function formatByteSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -69,6 +81,30 @@ async function saveStore(userId: string, store: ChatStore): Promise<void> {
   ]);
 }
 
+async function loadBackupState(userId: string): Promise<StoredGoogleBackup> {
+  try {
+    const raw = await AsyncStorage.getItem(googleBackupKey(userId));
+    if (!raw) return { ...DEFAULT_BACKUP_STATE };
+    const parsed = JSON.parse(raw) as Partial<StoredGoogleBackup>;
+    return {
+      googleAccountEmail: parsed.googleAccountEmail ?? null,
+      lastBackupAt: parsed.lastBackupAt ?? null,
+      frequency: parsed.frequency ?? 'weekly',
+      wifiOnly: parsed.wifiOnly ?? true,
+      snapshot: parsed.snapshot,
+    };
+  } catch {
+    return { ...DEFAULT_BACKUP_STATE };
+  }
+}
+
+async function saveBackupState(
+  userId: string,
+  state: StoredGoogleBackup
+): Promise<void> {
+  await AsyncStorage.setItem(googleBackupKey(userId), JSON.stringify(state));
+}
+
 function getPeerId(conversation: Conversation, currentUserId: string): string {
   return (
     conversation.participantIds.find((id) => id !== currentUserId) ??
@@ -88,17 +124,24 @@ function sortPreviews(previews: ConversationPreview[]): ConversationPreview[] {
   });
 }
 
-function summarizeStore(store: ChatStore, lastBackupAt: string | null): BackupInfo {
-  const messageCount = Object.values(store.messagesByConv).reduce(
+function summarizeBackup(
+  store: ChatStore,
+  backupState: StoredGoogleBackup
+): BackupInfo {
+  const sourceStore = backupState.snapshot ?? store;
+  const messageCount = Object.values(sourceStore.messagesByConv).reduce(
     (sum, msgs) => sum + msgs.length,
     0
   );
-  const serialized = JSON.stringify(store);
+  const serialized = JSON.stringify(sourceStore);
   return {
-    lastBackupAt,
-    conversationCount: store.conversations.length,
+    googleAccountEmail: backupState.googleAccountEmail,
+    lastBackupAt: backupState.lastBackupAt,
+    conversationCount: sourceStore.conversations.length,
     messageCount,
     sizeLabel: formatByteSize(serialized.length),
+    frequency: backupState.frequency,
+    wifiOnly: backupState.wifiOnly,
   };
 }
 
@@ -303,39 +346,84 @@ export class MockChatService implements IChatService {
   }
 
   async getBackupInfo(currentUserId: string): Promise<BackupInfo> {
-    const store = await loadStore(currentUserId);
-    try {
-      const raw = await AsyncStorage.getItem(backupKey(currentUserId));
-      if (!raw) {
-        return summarizeStore(store, null);
-      }
-      const parsed = JSON.parse(raw) as StoredBackup;
-      return summarizeStore(parsed.store ?? store, parsed.createdAt ?? null);
-    } catch {
-      return summarizeStore(store, null);
+    const [store, backupState] = await Promise.all([
+      loadStore(currentUserId),
+      loadBackupState(currentUserId),
+    ]);
+    return summarizeBackup(store, backupState);
+  }
+
+  async connectGoogleAccount(
+    currentUserId: string,
+    googleEmail: string
+  ): Promise<BackupInfo> {
+    const normalized = googleEmail.trim().toLowerCase();
+    if (!normalized || !normalized.includes('@')) {
+      throw new Error('Please enter a valid Google email address.');
     }
+
+    const [store, current] = await Promise.all([
+      loadStore(currentUserId),
+      loadBackupState(currentUserId),
+    ]);
+
+    const next: StoredGoogleBackup = {
+      ...current,
+      googleAccountEmail: normalized,
+    };
+    await saveBackupState(currentUserId, next);
+    return summarizeBackup(store, next);
+  }
+
+  async disconnectGoogleAccount(currentUserId: string): Promise<BackupInfo> {
+    const [store, current] = await Promise.all([
+      loadStore(currentUserId),
+      loadBackupState(currentUserId),
+    ]);
+
+    const next: StoredGoogleBackup = {
+      ...current,
+      googleAccountEmail: null,
+    };
+    await saveBackupState(currentUserId, next);
+    return summarizeBackup(store, next);
+  }
+
+  async updateBackupSettings(
+    currentUserId: string,
+    settings: { frequency?: BackupFrequency; wifiOnly?: boolean }
+  ): Promise<BackupInfo> {
+    const [store, current] = await Promise.all([
+      loadStore(currentUserId),
+      loadBackupState(currentUserId),
+    ]);
+
+    const next: StoredGoogleBackup = {
+      ...current,
+      frequency: settings.frequency ?? current.frequency,
+      wifiOnly: settings.wifiOnly ?? current.wifiOnly,
+    };
+    await saveBackupState(currentUserId, next);
+    return summarizeBackup(store, next);
   }
 
   async createBackup(currentUserId: string): Promise<BackupInfo> {
-    const store = await loadStore(currentUserId);
-    const createdAt = new Date().toISOString();
-    const payload: StoredBackup = { createdAt, store };
-    await AsyncStorage.setItem(backupKey(currentUserId), JSON.stringify(payload));
-    return summarizeStore(store, createdAt);
-  }
+    const [store, current] = await Promise.all([
+      loadStore(currentUserId),
+      loadBackupState(currentUserId),
+    ]);
 
-  async exportBackupJson(currentUserId: string): Promise<string> {
-    const store = await loadStore(currentUserId);
-    return JSON.stringify(
-      {
-        app: 'Chime',
-        exportedAt: new Date().toISOString(),
-        userId: currentUserId,
-        ...store,
-      },
-      null,
-      2
-    );
+    if (!current.googleAccountEmail) {
+      throw new Error('Please connect a Google account first.');
+    }
+
+    const next: StoredGoogleBackup = {
+      ...current,
+      lastBackupAt: new Date().toISOString(),
+      snapshot: store,
+    };
+    await saveBackupState(currentUserId, next);
+    return summarizeBackup(store, next);
   }
 }
 

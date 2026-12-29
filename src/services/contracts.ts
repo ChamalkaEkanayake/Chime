@@ -1,4 +1,5 @@
 import type {
+  BackupFrequency,
   BackupInfo,
   ConversationPreview,
   Message,
@@ -23,8 +24,8 @@ export interface IAuthService {
 }
 
 /**
- * Chat contract designed so Phase 2 (Supabase Postgres + Realtime) can replace
- * MockChatService without modifying UI components or screens.
+ * Chat contract designed so Phase 2 (Supabase Postgres + Realtime + Google Drive)
+ * can replace MockChatService without modifying UI components or screens.
  */
 export interface IChatService {
   listUsers(currentUserId: string): Promise<User[]>;
@@ -47,6 +48,14 @@ export interface IChatService {
     userText: string
   ): Promise<Message | null>;
   getBackupInfo(currentUserId: string): Promise<BackupInfo>;
+  connectGoogleAccount(
+    currentUserId: string,
+    googleEmail: string
+  ): Promise<BackupInfo>;
+  disconnectGoogleAccount(currentUserId: string): Promise<BackupInfo>;
+  updateBackupSettings(
+    currentUserId: string,
+    settings: { frequency?: BackupFrequency; wifiOnly?: boolean }
+  ): Promise<BackupInfo>;
   createBackup(currentUserId: string): Promise<BackupInfo>;
-  exportBackupJson(currentUserId: string): Promise<string>;
 }

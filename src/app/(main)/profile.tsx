@@ -5,8 +5,6 @@ import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,16 +16,24 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/Avatar';
 import { EditProfileModal } from '@/components/EditProfileModal';
+import { GoogleAccountModal } from '@/components/GoogleAccountModal';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { radii, spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useChat } from '@/context/ChatContext';
 import { useTheme } from '@/context/ThemeContext';
 import { DEFAULT_PRIVACY_SETTINGS } from '@/services/mockAuthService';
-import type { PrivacySettings } from '@/types/chat';
+import type { BackupFrequency, PrivacySettings } from '@/types/chat';
 import { formatBackupTimestamp } from '@/utils/formatTime';
 
 const APP_PREFS_KEY = 'chime.mock.app_prefs.v1';
+
+const BACKUP_FREQUENCIES: { value: BackupFrequency; label: string }[] = [
+  { value: 'off', label: 'Off' },
+  { value: 'daily', label: 'Daily' },
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'monthly', label: 'Monthly' },
+];
 
 interface AppPreferences {
   notificationsEnabled: boolean;
@@ -43,9 +49,17 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { colors, mode, setTheme } = useTheme();
   const { user, updateProfile, updatePrivacy, signOut } = useAuth();
-  const { backupInfo, isBackingUp, runChatBackup, exportBackupJson } = useChat();
+  const {
+    backupInfo,
+    isBackingUp,
+    connectGoogleAccount,
+    disconnectGoogleAccount,
+    updateBackupSettings,
+    runChatBackup,
+  } = useChat();
 
   const [editOpen, setEditOpen] = useState(false);
+  const [googleModalOpen, setGoogleModalOpen] = useState(false);
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<AppPreferences>(DEFAULT_APP_PREFS);
 
@@ -102,32 +116,14 @@ export default function ProfileScreen() {
   };
 
   const handleBackupNow = async () => {
+    if (!backupInfo?.googleAccountEmail) {
+      setGoogleModalOpen(true);
+      return;
+    }
     setBackupNotice(null);
     const result = await runChatBackup();
     setBackupNotice(
-      `Backed up ${result.messageCount} messages across ${result.conversationCount} chats (${result.sizeLabel}).`
-    );
-  };
-
-  const handleExportJson = async () => {
-    const json = await exportBackupJson();
-    if (Platform.OS === 'web' && typeof document !== 'undefined') {
-      const blob = new Blob([json], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `chime-backup-${user.username}.json`;
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-      URL.revokeObjectURL(url);
-      setBackupNotice('Exported local chat backup JSON file.');
-      return;
-    }
-
-    Alert.alert(
-      'Local Backup Ready',
-      `Prepared ${json.length.toLocaleString()} characters of JSON backup for @${user.username}.`
+      `Backed up ${result.messageCount} messages (${result.sizeLabel}) to ${result.googleAccountEmail}.`
     );
   };
 
@@ -358,7 +354,7 @@ export default function ProfileScreen() {
             </View>
           </View>
 
-          {/* Chat Backup Section */}
+          {/* Chat Backup (Google Account) Section */}
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
               CHAT BACKUP
@@ -373,7 +369,18 @@ export default function ProfileScreen() {
                 },
               ]}
             >
-              <View style={styles.backupHeader}>
+              {/* Google Account Link Row */}
+              <Pressable
+                onPress={() => setGoogleModalOpen(true)}
+                style={({ pressed }) => [
+                  styles.googleAccountRow,
+                  {
+                    backgroundColor: colors.surfaceMuted,
+                    borderColor: colors.border,
+                    opacity: pressed ? 0.8 : 1,
+                  },
+                ]}
+              >
                 <View
                   style={[
                     styles.iconCircle,
@@ -381,25 +388,53 @@ export default function ProfileScreen() {
                   ]}
                 >
                   <Ionicons
-                    name="cloud-upload-outline"
-                    size={22}
+                    name="logo-google"
+                    size={20}
                     color={colors.primary}
                   />
                 </View>
                 <View style={styles.backupMeta}>
                   <Text style={[styles.rowTitle, { color: colors.text }]}>
-                    Local Chat Backup
+                    Google Account
                   </Text>
                   <Text
+                    numberOfLines={1}
                     style={[
                       styles.rowDescription,
-                      { color: colors.textSecondary },
+                      {
+                        color: backupInfo?.googleAccountEmail
+                          ? colors.primary
+                          : colors.textSecondary,
+                        fontWeight: backupInfo?.googleAccountEmail
+                          ? '600'
+                          : '400',
+                      },
                     ]}
                   >
-                    Last backup:{' '}
-                    {formatBackupTimestamp(backupInfo?.lastBackupAt ?? null)}
+                    {backupInfo?.googleAccountEmail
+                      ? backupInfo.googleAccountEmail
+                      : 'Not connected • Tap to link Google account'}
                   </Text>
                 </View>
+                <Text style={[styles.changeLabel, { color: colors.primary }]}>
+                  {backupInfo?.googleAccountEmail ? 'Change' : 'Connect'}
+                </Text>
+              </Pressable>
+
+              {/* Last Backup Info */}
+              <View style={styles.backupSummary}>
+                <Text style={[styles.rowTitle, { color: colors.text }]}>
+                  Google Drive Backup
+                </Text>
+                <Text
+                  style={[
+                    styles.rowDescription,
+                    { color: colors.textSecondary },
+                  ]}
+                >
+                  Last backup:{' '}
+                  {formatBackupTimestamp(backupInfo?.lastBackupAt ?? null)}
+                </Text>
               </View>
 
               <View
@@ -475,52 +510,111 @@ export default function ProfileScreen() {
                 </View>
               )}
 
-              <View style={styles.backupActions}>
-                <Pressable
-                  onPress={() => void handleBackupNow()}
-                  disabled={isBackingUp}
-                  style={({ pressed }) => [
-                    styles.backupBtnWrap,
-                    { opacity: isBackingUp || pressed ? 0.85 : 1 },
-                  ]}
+              <Pressable
+                onPress={() => void handleBackupNow()}
+                disabled={isBackingUp}
+                style={({ pressed }) => [
+                  styles.backupBtnWrap,
+                  { opacity: isBackingUp || pressed ? 0.85 : 1 },
+                ]}
+              >
+                <LinearGradient
+                  colors={[colors.peachStart, colors.peachEnd]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.backupBtn}
                 >
-                  <LinearGradient
-                    colors={[colors.peachStart, colors.peachEnd]}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={styles.backupBtn}
-                  >
-                    {isBackingUp ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
-                    ) : (
-                      <>
-                        <Ionicons name="sync-outline" size={16} color="#FFFFFF" />
-                        <Text style={styles.backupBtnText}>Back Up Now</Text>
-                      </>
-                    )}
-                  </LinearGradient>
-                </Pressable>
+                  {isBackingUp ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <Ionicons
+                        name="cloud-upload-outline"
+                        size={17}
+                        color="#FFFFFF"
+                      />
+                      <Text style={styles.backupBtnText}>
+                        {backupInfo?.googleAccountEmail
+                          ? 'Back Up to Google Account'
+                          : 'Connect Google Account to Back Up'}
+                      </Text>
+                    </>
+                  )}
+                </LinearGradient>
+              </Pressable>
 
-                <Pressable
-                  onPress={() => void handleExportJson()}
-                  style={({ pressed }) => [
-                    styles.exportBtn,
-                    {
-                      backgroundColor: colors.surfaceMuted,
-                      borderColor: colors.border,
-                      opacity: pressed ? 0.78 : 1,
-                    },
+              {/* Frequency Selector */}
+              <View style={styles.frequencyBlock}>
+                <Text
+                  style={[
+                    styles.frequencyLabel,
+                    { color: colors.textSecondary },
                   ]}
                 >
-                  <Ionicons
-                    name="download-outline"
-                    size={16}
-                    color={colors.text}
-                  />
-                  <Text style={[styles.exportBtnText, { color: colors.text }]}>
-                    Export JSON
+                  Auto-backup to Google Drive
+                </Text>
+                <View style={styles.frequencyRow}>
+                  {BACKUP_FREQUENCIES.map((opt) => {
+                    const active =
+                      (backupInfo?.frequency ?? 'weekly') === opt.value;
+                    return (
+                      <Pressable
+                        key={opt.value}
+                        onPress={() =>
+                          void updateBackupSettings({ frequency: opt.value })
+                        }
+                        style={[
+                          styles.frequencyChip,
+                          {
+                            backgroundColor: active
+                              ? colors.primarySoft
+                              : colors.surfaceMuted,
+                            borderColor: active
+                              ? colors.primary
+                              : colors.border,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.frequencyChipText,
+                            {
+                              color: active
+                                ? colors.primary
+                                : colors.textSecondary,
+                            },
+                          ]}
+                        >
+                          {opt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View style={styles.wifiRow}>
+                <View style={styles.rowText}>
+                  <Text style={[styles.wifiTitle, { color: colors.text }]}>
+                    Back up using Wi-Fi only
                   </Text>
-                </Pressable>
+                  <Text
+                    style={[
+                      styles.rowDescription,
+                      { color: colors.textSecondary },
+                    ]}
+                  >
+                    Avoid using mobile data for chat backups
+                  </Text>
+                </View>
+                <Switch
+                  value={backupInfo?.wifiOnly ?? true}
+                  onValueChange={(wifiOnly) =>
+                    void updateBackupSettings({ wifiOnly })
+                  }
+                  trackColor={{ false: colors.border, true: colors.peachEnd }}
+                  thumbColor="#FFFFFF"
+                />
               </View>
             </View>
           </View>
@@ -581,7 +675,8 @@ export default function ProfileScreen() {
                         { color: colors.textSecondary },
                       ]}
                     >
-                      v1.0.0 • Phase 1 Local Storage (Supabase ready in Phase 2)
+                      v1.0.0 • Phase 1 Local Preview (Google Drive & Supabase
+                      sync in Phase 2)
                     </Text>
                   </View>
                 </View>
@@ -615,6 +710,22 @@ export default function ProfileScreen() {
         onClose={() => setEditOpen(false)}
         onSave={async (input) => {
           await updateProfile(input);
+        }}
+      />
+
+      <GoogleAccountModal
+        key={`${backupInfo?.googleAccountEmail ?? 'none'}-${googleModalOpen ? 'open' : 'closed'}`}
+        visible={googleModalOpen}
+        currentGoogleEmail={backupInfo?.googleAccountEmail ?? null}
+        suggestedUsername={user.username}
+        onClose={() => setGoogleModalOpen(false)}
+        onConnect={async (googleEmail) => {
+          await connectGoogleAccount(googleEmail);
+          setBackupNotice(`Connected Google account: ${googleEmail}`);
+        }}
+        onDisconnect={async () => {
+          await disconnectGoogleAccount();
+          setBackupNotice('Disconnected Google account.');
         }}
       />
     </SafeAreaView>
@@ -865,20 +976,30 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     gap: spacing.md,
   },
-  backupHeader: {
+  googleAccountRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
+    padding: spacing.md,
+    borderRadius: radii.lg,
+    borderWidth: 1,
   },
   iconCircle: {
-    width: 44,
-    height: 44,
+    width: 42,
+    height: 42,
     borderRadius: radii.full,
     alignItems: 'center',
     justifyContent: 'center',
   },
   backupMeta: {
     flex: 1,
+    gap: 2,
+  },
+  changeLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  backupSummary: {
     gap: 2,
   },
   backupStats: {
@@ -918,39 +1039,54 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
-  backupActions: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
   backupBtnWrap: {
-    flex: 1,
+    width: '100%',
   },
   backupBtn: {
-    height: 44,
+    height: 46,
     borderRadius: radii.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 8,
   },
   backupBtnText: {
     color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700',
   },
-  exportBtn: {
-    height: 44,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.md,
+  frequencyBlock: {
+    gap: spacing.sm,
+  },
+  frequencyLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  frequencyRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    flexWrap: 'wrap',
+  },
+  frequencyChip: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 7,
+    borderRadius: radii.full,
     borderWidth: 1,
+  },
+  frequencyChipText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  wifiRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    paddingTop: spacing.xs,
   },
-  exportBtnText: {
+  wifiTitle: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   signOutBtn: {
     flexDirection: 'row',
