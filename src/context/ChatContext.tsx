@@ -10,19 +10,24 @@ import React, {
 
 import { useAuth } from '@/context/AuthContext';
 import { chatService } from '@/services/mockChatService';
-import type { ConversationPreview, Message, User } from '@/types/chat';
+import type { BackupInfo, ConversationPreview, Message, User } from '@/types/chat';
 
 interface ChatContextValue {
   conversations: ConversationPreview[];
   directoryUsers: User[];
   messagesByConversation: Record<string, Message[]>;
   typingConversationIds: Record<string, boolean>;
+  backupInfo: BackupInfo | null;
   isLoadingChats: boolean;
+  isBackingUp: boolean;
   refreshConversations: () => Promise<void>;
   loadMessages: (conversationId: string) => Promise<void>;
   startChatWithUser: (peerId: string) => Promise<ConversationPreview>;
   sendMessage: (conversationId: string, text: string) => Promise<void>;
   markConversationRead: (conversationId: string) => Promise<void>;
+  refreshBackupInfo: () => Promise<void>;
+  runChatBackup: () => Promise<BackupInfo>;
+  exportBackupJson: () => Promise<string>;
 }
 
 const ChatContext = createContext<ChatContextValue | null>(null);
@@ -37,7 +42,9 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   const [typingConversationIds, setTypingConversationIds] = useState<
     Record<string, boolean>
   >({});
+  const [backupInfo, setBackupInfo] = useState<BackupInfo | null>(null);
   const [isLoadingChats, setIsLoadingChats] = useState(false);
+  const [isBackingUp, setIsBackingUp] = useState(false);
 
   const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
@@ -54,18 +61,21 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       setDirectoryUsers([]);
       setMessagesByConversation({});
       setTypingConversationIds({});
+      setBackupInfo(null);
       return;
     }
 
     setIsLoadingChats(true);
     try {
-      const [convList, usersList] = await Promise.all([
+      const [convList, usersList, backup] = await Promise.all([
         chatService.listConversations(user.id),
         chatService.listUsers(user.id),
+        chatService.getBackupInfo(user.id),
       ]);
       setConversations(convList);
       setDirectoryUsers(usersList);
       setTypingConversationIds({});
+      setBackupInfo(backup);
     } finally {
       setIsLoadingChats(false);
     }
@@ -83,17 +93,20 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         setDirectoryUsers([]);
         setMessagesByConversation({});
         setTypingConversationIds({});
+        setBackupInfo(null);
         return;
       }
 
-      const [convList, usersList] = await Promise.all([
+      const [convList, usersList, backup] = await Promise.all([
         chatService.listConversations(user.id),
         chatService.listUsers(user.id),
+        chatService.getBackupInfo(user.id),
       ]);
       if (!active) return;
       setConversations(convList);
       setDirectoryUsers(usersList);
       setTypingConversationIds({});
+      setBackupInfo(backup);
     };
 
     void syncUserChats();
@@ -111,19 +124,16 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     }));
   }, []);
 
-  const markConversationRead = useCallback(
-    async (conversationId: string) => {
-      await chatService.markConversationRead(conversationId);
-      setConversations((prev) =>
-        prev.map((item) =>
-          item.conversation.id === conversationId
-            ? { ...item, conversation: { ...item.conversation, unreadCount: 0 } }
-            : item
-        )
-      );
-    },
-    []
-  );
+  const markConversationRead = useCallback(async (conversationId: string) => {
+    await chatService.markConversationRead(conversationId);
+    setConversations((prev) =>
+      prev.map((item) =>
+        item.conversation.id === conversationId
+          ? { ...item, conversation: { ...item.conversation, unreadCount: 0 } }
+          : item
+      )
+    );
+  }, []);
 
   const startChatWithUser = useCallback(
     async (peerId: string) => {
@@ -190,7 +200,6 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         });
       });
 
-      // Simulated friend reply for interactive Phase 1 testing
       const targetPreview = conversations.find(
         (c) => c.conversation.id === conversationId
       );
@@ -215,8 +224,12 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
           [conversationId]: refreshedMsgs,
         }));
 
-        const refreshedConvs = await chatService.listConversations(user.id);
+        const [refreshedConvs, backup] = await Promise.all([
+          chatService.listConversations(user.id),
+          chatService.getBackupInfo(user.id),
+        ]);
         setConversations(refreshedConvs);
+        setBackupInfo(backup);
       }, 1500);
 
       timersRef.current.push(typingTimer, replyTimer);
@@ -224,30 +237,67 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     [user, conversations]
   );
 
+  const refreshBackupInfo = useCallback(async () => {
+    if (!user) return;
+    const backup = await chatService.getBackupInfo(user.id);
+    setBackupInfo(backup);
+  }, [user]);
+
+  const runChatBackup = useCallback(async () => {
+    if (!user) {
+      throw new Error('You must be signed in to back up chats.');
+    }
+    setIsBackingUp(true);
+    try {
+      const info = await chatService.createBackup(user.id);
+      setBackupInfo(info);
+      return info;
+    } finally {
+      setIsBackingUp(false);
+    }
+  }, [user]);
+
+  const exportBackupJson = useCallback(async () => {
+    if (!user) {
+      throw new Error('You must be signed in to export chats.');
+    }
+    return chatService.exportBackupJson(user.id);
+  }, [user]);
+
   const value = useMemo<ChatContextValue>(
     () => ({
       conversations,
       directoryUsers,
       messagesByConversation,
       typingConversationIds,
+      backupInfo,
       isLoadingChats,
+      isBackingUp,
       refreshConversations,
       loadMessages,
       startChatWithUser,
       sendMessage,
       markConversationRead,
+      refreshBackupInfo,
+      runChatBackup,
+      exportBackupJson,
     }),
     [
       conversations,
       directoryUsers,
       messagesByConversation,
       typingConversationIds,
+      backupInfo,
       isLoadingChats,
+      isBackingUp,
       refreshConversations,
       loadMessages,
       startChatWithUser,
       sendMessage,
       markConversationRead,
+      refreshBackupInfo,
+      runChatBackup,
+      exportBackupJson,
     ]
   );
 

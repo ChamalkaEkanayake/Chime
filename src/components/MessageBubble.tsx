@@ -11,9 +11,14 @@ import { formatMessageTime } from '@/utils/formatTime';
 interface MessageBubbleProps {
   message: Message;
   isMine: boolean;
+  readReceiptsEnabled?: boolean;
 }
 
-export function MessageBubble({ message, isMine }: MessageBubbleProps) {
+export function MessageBubble({
+  message,
+  isMine,
+  readReceiptsEnabled = true,
+}: MessageBubbleProps) {
   const { colors } = useTheme();
   const timeText = formatMessageTime(message.createdAt);
 
@@ -37,7 +42,7 @@ export function MessageBubble({ message, isMine }: MessageBubbleProps) {
               name={message.status === 'sent' ? 'checkmark' : 'checkmark-done'}
               size={14}
               color={
-                message.status === 'read'
+                readReceiptsEnabled && message.status === 'read'
                   ? '#FFF6D6'
                   : colors.bubbleSentMeta
               }

@@ -7,14 +7,33 @@ import {
   buildSeedConversations,
   buildSeedMessages,
 } from '@/services/mockData';
-import type { Conversation, ConversationPreview, Message, User } from '@/types/chat';
+import type {
+  BackupInfo,
+  Conversation,
+  ConversationPreview,
+  Message,
+  User,
+} from '@/types/chat';
 
 const conversationsKey = (userId: string) => `chime.mock.conversations.${userId}.v1`;
 const messagesKey = (userId: string) => `chime.mock.messages.${userId}.v1`;
+const backupKey = (userId: string) => `chime.mock.backup.${userId}.v1`;
 
 interface ChatStore {
   conversations: Conversation[];
   messagesByConv: Record<string, Message[]>;
+}
+
+interface StoredBackup {
+  createdAt: string;
+  store: ChatStore;
+}
+
+function formatByteSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(1)} KB`;
+  return `${(kb / 1024).toFixed(2)} MB`;
 }
 
 async function loadStore(userId: string): Promise<ChatStore> {
@@ -67,6 +86,20 @@ function sortPreviews(previews: ConversationPreview[]): ConversationPreview[] {
       : 0;
     return timeB - timeA;
   });
+}
+
+function summarizeStore(store: ChatStore, lastBackupAt: string | null): BackupInfo {
+  const messageCount = Object.values(store.messagesByConv).reduce(
+    (sum, msgs) => sum + msgs.length,
+    0
+  );
+  const serialized = JSON.stringify(store);
+  return {
+    lastBackupAt,
+    conversationCount: store.conversations.length,
+    messageCount,
+    sizeLabel: formatByteSize(serialized.length),
+  };
 }
 
 export class MockChatService implements IChatService {
@@ -243,7 +276,6 @@ export class MockChatService implements IChatService {
       status: 'delivered',
     };
 
-    // Mark prior outgoing messages in this thread as read when peer replies
     const updatedThread = existingMessages.map((msg) =>
       msg.senderId === ownerId ? { ...msg, status: 'read' as const } : msg
     );
@@ -268,6 +300,42 @@ export class MockChatService implements IChatService {
     });
 
     return reply;
+  }
+
+  async getBackupInfo(currentUserId: string): Promise<BackupInfo> {
+    const store = await loadStore(currentUserId);
+    try {
+      const raw = await AsyncStorage.getItem(backupKey(currentUserId));
+      if (!raw) {
+        return summarizeStore(store, null);
+      }
+      const parsed = JSON.parse(raw) as StoredBackup;
+      return summarizeStore(parsed.store ?? store, parsed.createdAt ?? null);
+    } catch {
+      return summarizeStore(store, null);
+    }
+  }
+
+  async createBackup(currentUserId: string): Promise<BackupInfo> {
+    const store = await loadStore(currentUserId);
+    const createdAt = new Date().toISOString();
+    const payload: StoredBackup = { createdAt, store };
+    await AsyncStorage.setItem(backupKey(currentUserId), JSON.stringify(payload));
+    return summarizeStore(store, createdAt);
+  }
+
+  async exportBackupJson(currentUserId: string): Promise<string> {
+    const store = await loadStore(currentUserId);
+    return JSON.stringify(
+      {
+        app: 'Chime',
+        exportedAt: new Date().toISOString(),
+        userId: currentUserId,
+        ...store,
+      },
+      null,
+      2
+    );
   }
 }
 

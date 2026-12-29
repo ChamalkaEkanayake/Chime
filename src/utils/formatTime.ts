@@ -39,3 +39,15 @@ export function formatConversationTimestamp(isoDate?: string): string {
     day: 'numeric',
   });
 }
+
+export function formatBackupTimestamp(isoDate: string | null): string {
+  if (!isoDate) return 'Never backed up';
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) return 'Never backed up';
+
+  return `${date.toLocaleDateString([], {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  })} at ${formatMessageTime(isoDate)}`;
+}
