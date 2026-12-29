@@ -93,7 +93,7 @@ export function MessageBubble({
       >
         <Ionicons
           name="chevron-down"
-          size={13}
+          size={11}
           color={isMine ? '#FFFFFF' : colors.textSecondary}
         />
       </Pressable>
@@ -508,12 +508,12 @@ const styles = StyleSheet.create({
   },
   bubblePressable: {
     maxWidth: '82%',
-    minWidth: 120,
+    minWidth: 92,
   },
   bubble: {
-    paddingHorizontal: 13,
-    paddingTop: 8,
-    paddingBottom: 7,
+    paddingHorizontal: 11,
+    paddingTop: 6,
+    paddingBottom: 6,
     borderRadius: radii.lg,
   },
   bubbleMine: {
@@ -635,17 +635,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: spacing.md,
-    marginBottom: 4,
+    gap: spacing.sm,
+    marginBottom: 2,
   },
   senderLabel: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: 10,
+    fontWeight: '600',
     flexShrink: 1,
   },
   downArrowBtn: {
-    width: 20,
-    height: 20,
+    width: 17,
+    height: 17,
     borderRadius: radii.full,
     alignItems: 'center',
     justifyContent: 'center',
