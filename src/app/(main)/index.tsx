@@ -17,8 +17,17 @@ import { BrandLogo } from '@/components/BrandLogo';
 import { ChatActionsModal } from '@/components/ChatActionsModal';
 import { ChatListItem } from '@/components/ChatListItem';
 import { ChatThread } from '@/components/ChatThread';
+import { ChatWallpaper } from '@/components/ChatWallpaper';
+import { LiquidBackdrop } from '@/components/LiquidBackdrop';
 import { NewChatModal } from '@/components/NewChatModal';
-import { radii, spacing } from '@/constants/theme';
+import {
+  getGlassTokens,
+  glassShadow,
+  glassWebBlur,
+  glassWebSubtleBlur,
+  radii,
+  spacing,
+} from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useChat } from '@/context/ChatContext';
 import { useTheme } from '@/context/ThemeContext';
@@ -31,7 +40,8 @@ export default function ChatsHomeScreen() {
   const { width } = useWindowDimensions();
   const isSplitView = width >= SPLIT_BREAKPOINT;
 
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  const glass = getGlassTokens(isDark);
   const { user } = useAuth();
   const {
     conversations,
@@ -108,15 +118,17 @@ export default function ChatsHomeScreen() {
     <SafeAreaView
       style={[styles.safe, { backgroundColor: colors.background }]}
     >
+      <LiquidBackdrop />
       <View style={styles.shell}>
         {/* Left Sidebar / Mobile Chats List */}
         <View
           style={[
             styles.sidebar,
             isSplitView && styles.sidebarSplit,
+            glassWebBlur,
             {
-              backgroundColor: colors.surface,
-              borderRightColor: colors.border,
+              backgroundColor: glass.headerBg,
+              borderRightColor: glass.cardBorder,
             },
           ]}
         >
@@ -125,7 +137,7 @@ export default function ChatsHomeScreen() {
             style={[
               styles.header,
               {
-                borderBottomColor: colors.divider,
+                borderBottomColor: glass.cardBorder,
               },
             ]}
           >
@@ -159,9 +171,10 @@ export default function ChatsHomeScreen() {
                 accessibilityLabel="Profile and settings"
                 style={({ pressed }) => [
                   styles.iconBtn,
+                  glassWebSubtleBlur,
                   {
-                    backgroundColor: colors.surfaceMuted,
-                    borderColor: colors.border,
+                    backgroundColor: glass.pillBg,
+                    borderColor: glass.cardBorder,
                     opacity: pressed ? 0.75 : 1,
                   },
                 ]}
@@ -180,9 +193,10 @@ export default function ChatsHomeScreen() {
             <View
               style={[
                 styles.searchBar,
+                glassWebSubtleBlur,
                 {
-                  backgroundColor: colors.surfaceMuted,
-                  borderColor: colors.border,
+                  backgroundColor: glass.inputBg,
+                  borderColor: glass.cardBorder,
                 },
               ]}
             >
@@ -214,9 +228,9 @@ export default function ChatsHomeScreen() {
                 styles.archivedBar,
                 {
                   backgroundColor: isShowingArchived
-                    ? colors.primarySoft
-                    : colors.surface,
-                  borderBottomColor: colors.divider,
+                    ? glass.pillActiveBg
+                    : 'transparent',
+                  borderBottomColor: glass.cardBorder,
                   opacity: pressed ? 0.78 : 1,
                 },
               ]}
@@ -323,9 +337,7 @@ export default function ChatsHomeScreen() {
 
         {/* Desktop / PC Browser Right Pane */}
         {isSplitView && (
-          <View
-            style={[styles.detailPane, { backgroundColor: colors.chatCanvas }]}
-          >
+          <View style={styles.detailPane}>
             {activePreview ? (
               <ChatThread
                 key={activePreview.conversation.id}
@@ -333,12 +345,15 @@ export default function ChatsHomeScreen() {
               />
             ) : (
               <View style={styles.welcomePane}>
+                <ChatWallpaper />
                 <View
                   style={[
                     styles.welcomeCard,
+                    glassShadow,
+                    glassWebBlur,
                     {
-                      backgroundColor: colors.surface,
-                      borderColor: colors.border,
+                      backgroundColor: glass.cardBg,
+                      borderColor: glass.cardBorder,
                     },
                   ]}
                 >

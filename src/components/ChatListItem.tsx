@@ -3,7 +3,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Avatar } from '@/components/Avatar';
-import { radii, spacing } from '@/constants/theme';
+import { getGlassTokens, radii, spacing } from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
 import type { ConversationPreview } from '@/types/chat';
 import { formatConversationTimestamp } from '@/utils/formatTime';
@@ -25,7 +25,8 @@ export function ChatListItem({
   onPress,
   onLongPress,
 }: ChatListItemProps) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  const glass = getGlassTokens(isDark);
   const { conversation, peer } = item;
   const isMine = conversation.lastMessageSenderId === currentUserId;
   const hasUnread = conversation.unreadCount > 0;
@@ -41,11 +42,11 @@ export function ChatListItem({
         styles.row,
         {
           backgroundColor: isActive
-            ? colors.primarySoft
+            ? glass.pillActiveBg
             : pressed
-              ? colors.surfaceMuted
-              : colors.surface,
-          borderBottomColor: colors.divider,
+              ? glass.pillBg
+              : 'transparent',
+          borderBottomColor: glass.cardBorder,
         },
       ]}
     >

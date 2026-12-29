@@ -11,7 +11,15 @@ import {
 } from 'react-native';
 
 import { Avatar } from '@/components/Avatar';
-import { radii, spacing } from '@/constants/theme';
+import {
+  getGlassTokens,
+  glassShadow,
+  glassWebBlur,
+  glassWebModalBackdropBlur,
+  glassWebSubtleBlur,
+  radii,
+  spacing,
+} from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
 import type { User } from '@/types/chat';
 
@@ -28,7 +36,8 @@ export function NewChatModal({
   onClose,
   onSelectUser,
 }: NewChatModalProps) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  const glass = getGlassTokens(isDark);
   const [query, setQuery] = useState('');
 
   const filteredUsers = useMemo(() => {
@@ -53,13 +62,21 @@ export function NewChatModal({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={[styles.backdrop, { backgroundColor: colors.overlay }]}>
+      <View
+        style={[
+          styles.backdrop,
+          glassWebModalBackdropBlur,
+          { backgroundColor: colors.overlay },
+        ]}
+      >
         <View
           style={[
             styles.card,
+            glassShadow,
+            glassWebBlur,
             {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
+              backgroundColor: glass.modalBg,
+              borderColor: glass.cardBorder,
             },
           ]}
         >
@@ -79,9 +96,10 @@ export function NewChatModal({
           <View
             style={[
               styles.searchBox,
+              glassWebSubtleBlur,
               {
-                backgroundColor: colors.surfaceMuted,
-                borderColor: colors.border,
+                backgroundColor: glass.inputBg,
+                borderColor: glass.cardBorder,
               },
             ]}
           >
@@ -107,9 +125,9 @@ export function NewChatModal({
                   styles.userRow,
                   {
                     backgroundColor: pressed
-                      ? colors.primarySoft
+                      ? glass.pillActiveBg
                       : 'transparent',
-                    borderBottomColor: colors.divider,
+                    borderBottomColor: glass.cardBorder,
                   },
                 ]}
               >

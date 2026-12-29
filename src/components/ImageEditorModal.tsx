@@ -18,7 +18,7 @@ import {
 import Svg, { Path } from 'react-native-svg';
 
 import { strokeToSvgPath } from '@/components/ImageOverlayLayer';
-import { radii, spacing } from '@/constants/theme';
+import { glassWebSubtleBlur, radii, spacing } from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
 import type {
   ImageEdits,
@@ -835,8 +835,11 @@ const styles = StyleSheet.create({
     height: 38,
     borderRadius: radii.full,
     backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
+    ...(glassWebSubtleBlur ?? {}),
   },
   hdBtn: {
     height: 34,
@@ -845,6 +848,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    ...(glassWebSubtleBlur ?? {}),
   },
   hdText: {
     color: '#FFFFFF',
@@ -870,14 +874,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: radii.full,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
+    ...(glassWebSubtleBlur ?? {}),
   },
   sizeChip: {
     minWidth: 32,
     height: 30,
     paddingHorizontal: 8,
     borderRadius: radii.full,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
     alignItems: 'center',
     justifyContent: 'center',
+    ...(glassWebSubtleBlur ?? {}),
   },
   subChipText: {
     color: '#FFFFFF',
@@ -1017,8 +1027,11 @@ const styles = StyleSheet.create({
     height: 44,
     borderRadius: radii.full,
     backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
     paddingHorizontal: spacing.lg,
     justifyContent: 'center',
+    ...(glassWebSubtleBlur ?? {}),
   },
   captionInput: {
     color: '#FFFFFF',

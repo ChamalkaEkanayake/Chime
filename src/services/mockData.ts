@@ -135,6 +135,22 @@ export const buildSeedMessages = (
 ): Record<string, Message[]> => ({
   [`conv-${currentUserId}-user-nethmi`]: [
     {
+      id: 'msg-nethmi-0a',
+      conversationId: `conv-${currentUserId}-user-nethmi`,
+      senderId: 'user-nethmi',
+      text: 'Machan, lecture notes tika drive eke upload kala.',
+      createdAt: minutesAgo(60 * 52),
+      status: 'read',
+    },
+    {
+      id: 'msg-nethmi-0b',
+      conversationId: `conv-${currentUserId}-user-nethmi`,
+      senderId: currentUserId,
+      text: 'Thanks Nethmi! Mama download karagatta.',
+      createdAt: minutesAgo(60 * 26),
+      status: 'read',
+    },
+    {
       id: 'msg-nethmi-1',
       conversationId: `conv-${currentUserId}-user-nethmi`,
       senderId: 'user-nethmi',
@@ -202,6 +218,8 @@ export const buildSeedMessages = (
       text: 'Hari machan, Kandy train eka 5.55 PM ta!',
       createdAt: minutesAgo(140),
       status: 'read',
+      isStarred: true,
+      starredAt: minutesAgo(120),
     },
   ],
   [`conv-${currentUserId}-user-dinesh`]: [

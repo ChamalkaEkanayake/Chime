@@ -11,7 +11,15 @@ import {
   View,
 } from 'react-native';
 
-import { radii, spacing } from '@/constants/theme';
+import {
+  getGlassTokens,
+  glassShadow,
+  glassWebBlur,
+  glassWebModalBackdropBlur,
+  glassWebSubtleBlur,
+  radii,
+  spacing,
+} from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
 
 interface GoogleAccountModalProps {
@@ -31,7 +39,8 @@ export function GoogleAccountModal({
   onConnect,
   onDisconnect,
 }: GoogleAccountModalProps) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  const glass = getGlassTokens(isDark);
   const suggestedGmail = `${suggestedUsername}@gmail.com`;
 
   const [email, setEmail] = useState(currentGoogleEmail ?? suggestedGmail);
@@ -71,17 +80,27 @@ export function GoogleAccountModal({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={[styles.backdrop, { backgroundColor: colors.overlay }]}>
+      <View
+        style={[
+          styles.backdrop,
+          glassWebModalBackdropBlur,
+          { backgroundColor: colors.overlay },
+        ]}
+      >
         <View
           style={[
             styles.card,
+            glassShadow,
+            glassWebBlur,
             {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
+              backgroundColor: glass.modalBg,
+              borderColor: glass.cardBorder,
             },
           ]}
         >
-          <View style={[styles.header, { borderBottomColor: colors.divider }]}>
+          <View
+            style={[styles.header, { borderBottomColor: glass.cardBorder }]}
+          >
             <View style={styles.titleRow}>
               <Ionicons name="logo-google" size={20} color={colors.primary} />
               <Text style={[styles.title, { color: colors.text }]}>
@@ -128,9 +147,10 @@ export function GoogleAccountModal({
               <View
                 style={[
                   styles.inputWrap,
+                  glassWebSubtleBlur,
                   {
-                    backgroundColor: colors.surfaceMuted,
-                    borderColor: colors.border,
+                    backgroundColor: glass.inputBg,
+                    borderColor: glass.cardBorder,
                   },
                 ]}
               >
@@ -159,9 +179,10 @@ export function GoogleAccountModal({
               }}
               style={({ pressed }) => [
                 styles.suggestionChip,
+                glassWebSubtleBlur,
                 {
-                  backgroundColor: colors.primarySoft,
-                  borderColor: colors.border,
+                  backgroundColor: glass.pillActiveBg,
+                  borderColor: glass.pillActiveBorder,
                   opacity: pressed ? 0.8 : 1,
                 },
               ]}
@@ -182,7 +203,7 @@ export function GoogleAccountModal({
             </Text>
           </View>
 
-          <View style={[styles.footer, { borderTopColor: colors.divider }]}>
+          <View style={[styles.footer, { borderTopColor: glass.cardBorder }]}>
             {currentGoogleEmail && onDisconnect ? (
               <Pressable
                 onPress={() => void handleDisconnect()}
@@ -204,9 +225,10 @@ export function GoogleAccountModal({
                 onPress={onClose}
                 style={({ pressed }) => [
                   styles.cancelBtn,
+                  glassWebSubtleBlur,
                   {
-                    backgroundColor: colors.surfaceMuted,
-                    borderColor: colors.border,
+                    backgroundColor: glass.pillBg,
+                    borderColor: glass.cardBorder,
                     opacity: pressed ? 0.75 : 1,
                   },
                 ]}

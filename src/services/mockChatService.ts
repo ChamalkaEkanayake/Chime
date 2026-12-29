@@ -16,6 +16,7 @@ import type {
   DeleteMessageMode,
   Message,
   SendMessageOptions,
+  StarredMessageItem,
   User,
 } from '@/types/chat';
 
@@ -345,6 +346,70 @@ export class MockChatService implements IChatService {
     });
 
     return nextMessages;
+  }
+
+  async toggleStarMessage(
+    conversationId: string,
+    messageId: string
+  ): Promise<Message[]> {
+    const ownerId = this.resolveOwner(conversationId);
+    const store = await loadStore(ownerId);
+    const existingMessages = store.messagesByConv[conversationId] ?? [];
+
+    const nextMessages = existingMessages.map((msg) => {
+      if (msg.id !== messageId || msg.isDeletedForEveryone) return msg;
+      const nextStarred = !msg.isStarred;
+      return {
+        ...msg,
+        isStarred: nextStarred,
+        starredAt: nextStarred ? new Date().toISOString() : undefined,
+      };
+    });
+
+    await saveStore(ownerId, {
+      ...store,
+      messagesByConv: {
+        ...store.messagesByConv,
+        [conversationId]: nextMessages,
+      },
+    });
+
+    return nextMessages;
+  }
+
+  async listStarredMessages(
+    currentUserId: string
+  ): Promise<StarredMessageItem[]> {
+    this.activeOwnerId = currentUserId;
+    const store = await loadStore(currentUserId);
+    const results: StarredMessageItem[] = [];
+
+    for (const conversation of store.conversations) {
+      const peerId = getPeerId(conversation, currentUserId);
+      const peer = SEED_DIRECTORY_USERS.find((u) => u.id === peerId);
+      if (!peer) continue;
+
+      const msgs = store.messagesByConv[conversation.id] ?? [];
+      for (const message of msgs) {
+        if (message.isStarred && !message.isDeletedForEveryone) {
+          results.push({
+            message,
+            peer,
+            conversationId: conversation.id,
+          });
+        }
+      }
+    }
+
+    return results.sort((a, b) => {
+      const tA = new Date(
+        a.message.starredAt ?? a.message.createdAt
+      ).getTime();
+      const tB = new Date(
+        b.message.starredAt ?? b.message.createdAt
+      ).getTime();
+      return tB - tA;
+    });
   }
 
   async deleteMessage(

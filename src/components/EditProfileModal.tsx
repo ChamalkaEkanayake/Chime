@@ -13,7 +13,15 @@ import {
 } from 'react-native';
 
 import { Avatar } from '@/components/Avatar';
-import { radii, spacing } from '@/constants/theme';
+import {
+  getGlassTokens,
+  glassShadow,
+  glassWebBlur,
+  glassWebModalBackdropBlur,
+  glassWebSubtleBlur,
+  radii,
+  spacing,
+} from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
 import { AVATAR_PALETTE } from '@/services/mockData';
 import type { ProfileUpdateInput, User } from '@/types/chat';
@@ -31,7 +39,8 @@ export function EditProfileModal({
   onClose,
   onSave,
 }: EditProfileModalProps) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  const glass = getGlassTokens(isDark);
   const [displayName, setDisplayName] = useState(user.displayName);
   const [username, setUsername] = useState(user.username);
   const [bio, setBio] = useState(user.bio ?? '');
@@ -70,20 +79,28 @@ export function EditProfileModal({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={[styles.backdrop, { backgroundColor: colors.overlay }]}>
+      <View
+        style={[
+          styles.backdrop,
+          glassWebModalBackdropBlur,
+          { backgroundColor: colors.overlay },
+        ]}
+      >
         <View
           style={[
             styles.card,
+            glassShadow,
+            glassWebBlur,
             {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
+              backgroundColor: glass.modalBg,
+              borderColor: glass.cardBorder,
             },
           ]}
         >
           <View
             style={[
               styles.header,
-              { borderBottomColor: colors.divider },
+              { borderBottomColor: glass.cardBorder },
             ]}
           >
             <Text style={[styles.title, { color: colors.text }]}>
@@ -159,9 +176,10 @@ export function EditProfileModal({
               <View
                 style={[
                   styles.inputWrap,
+                  glassWebSubtleBlur,
                   {
-                    backgroundColor: colors.surfaceMuted,
-                    borderColor: colors.border,
+                    backgroundColor: glass.inputBg,
+                    borderColor: glass.cardBorder,
                   },
                 ]}
               >
@@ -182,9 +200,10 @@ export function EditProfileModal({
               <View
                 style={[
                   styles.inputWrap,
+                  glassWebSubtleBlur,
                   {
-                    backgroundColor: colors.surfaceMuted,
-                    borderColor: colors.border,
+                    backgroundColor: glass.inputBg,
+                    borderColor: glass.cardBorder,
                   },
                 ]}
               >
@@ -211,9 +230,10 @@ export function EditProfileModal({
                 style={[
                   styles.inputWrap,
                   styles.bioWrap,
+                  glassWebSubtleBlur,
                   {
-                    backgroundColor: colors.surfaceMuted,
-                    borderColor: colors.border,
+                    backgroundColor: glass.inputBg,
+                    borderColor: glass.cardBorder,
                   },
                 ]}
               >
@@ -233,16 +253,17 @@ export function EditProfileModal({
           <View
             style={[
               styles.footer,
-              { borderTopColor: colors.divider },
+              { borderTopColor: glass.cardBorder },
             ]}
           >
             <Pressable
               onPress={onClose}
               style={({ pressed }) => [
                 styles.cancelBtn,
+                glassWebSubtleBlur,
                 {
-                  backgroundColor: colors.surfaceMuted,
-                  borderColor: colors.border,
+                  backgroundColor: glass.pillBg,
+                  borderColor: glass.cardBorder,
                   opacity: pressed ? 0.75 : 1,
                 },
               ]}

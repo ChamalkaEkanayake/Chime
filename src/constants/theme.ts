@@ -1,4 +1,29 @@
+import { Platform } from 'react-native';
+
 export type ThemeMode = 'light' | 'dark';
+
+export type ChatWallpaperId =
+  | 'default'
+  | 'peach_glow'
+  | 'warm_sunset'
+  | 'peach_dots'
+  | 'soft_grid'
+  | 'diagonal_waves';
+
+export interface ChatWallpaperOption {
+  id: ChatWallpaperId;
+  label: string;
+  subtitle: string;
+}
+
+export const CHAT_WALLPAPERS: ChatWallpaperOption[] = [
+  { id: 'default', label: 'Classic', subtitle: 'Clean solid canvas' },
+  { id: 'peach_glow', label: 'Peach Glow', subtitle: 'Soft apricot mist' },
+  { id: 'warm_sunset', label: 'Warm Sunset', subtitle: 'Coral peach fade' },
+  { id: 'peach_dots', label: 'Polka Dots', subtitle: 'Minimal dot pattern' },
+  { id: 'soft_grid', label: 'Soft Grid', subtitle: 'Warm fine lattice' },
+  { id: 'diagonal_waves', label: 'Peach Waves', subtitle: 'Gentle flowing arcs' },
+];
 
 export interface ChimeColors {
   mode: ThemeMode;
@@ -142,3 +167,83 @@ export const radii = {
   xl: 26,
   full: 9999,
 } as const;
+
+export interface GlassSurfaceTokens {
+  cardBg: string;
+  cardBorder: string;
+  elevatedBg: string;
+  modalBg: string;
+  pillBg: string;
+  pillActiveBg: string;
+  pillActiveBorder: string;
+  headerBg: string;
+  inputBg: string;
+  bubbleReceivedBg: string;
+  bubbleReceivedBorder: string;
+  specularHighlight: string;
+}
+
+export const glassWebBlur: object | undefined =
+  Platform.OS === 'web'
+    ? ({
+        backdropFilter: 'blur(22px) saturate(165%)',
+        WebkitBackdropFilter: 'blur(22px) saturate(165%)',
+      } as object)
+    : undefined;
+
+export const glassWebSubtleBlur: object | undefined =
+  Platform.OS === 'web'
+    ? ({
+        backdropFilter: 'blur(14px) saturate(150%)',
+        WebkitBackdropFilter: 'blur(14px) saturate(150%)',
+      } as object)
+    : undefined;
+
+export const glassWebModalBackdropBlur: object | undefined =
+  Platform.OS === 'web'
+    ? ({
+        backdropFilter: 'blur(8px) saturate(125%)',
+        WebkitBackdropFilter: 'blur(8px) saturate(125%)',
+      } as object)
+    : undefined;
+
+export const glassShadow = {
+  shadowColor: '#26110A',
+  shadowOffset: { width: 0, height: 10 },
+  shadowOpacity: 0.1,
+  shadowRadius: 24,
+  elevation: 4,
+} as const;
+
+export function getGlassTokens(isDark: boolean): GlassSurfaceTokens {
+  if (isDark) {
+    return {
+      cardBg: 'rgba(34, 26, 23, 0.62)',
+      cardBorder: 'rgba(255, 205, 180, 0.16)',
+      elevatedBg: 'rgba(48, 37, 33, 0.56)',
+      modalBg: 'rgba(29, 22, 20, 0.84)',
+      pillBg: 'rgba(255, 255, 255, 0.06)',
+      pillActiveBg: 'rgba(240, 131, 100, 0.22)',
+      pillActiveBorder: 'rgba(244, 162, 120, 0.48)',
+      headerBg: 'rgba(24, 18, 16, 0.72)',
+      inputBg: 'rgba(255, 255, 255, 0.07)',
+      bubbleReceivedBg: 'rgba(44, 35, 32, 0.72)',
+      bubbleReceivedBorder: 'rgba(255, 205, 180, 0.16)',
+      specularHighlight: 'rgba(255, 225, 208, 0.12)',
+    };
+  }
+  return {
+    cardBg: 'rgba(255, 255, 255, 0.64)',
+    cardBorder: 'rgba(255, 255, 255, 0.85)',
+    elevatedBg: 'rgba(255, 248, 244, 0.58)',
+    modalBg: 'rgba(255, 250, 247, 0.86)',
+    pillBg: 'rgba(255, 255, 255, 0.48)',
+    pillActiveBg: 'rgba(250, 122, 88, 0.15)',
+    pillActiveBorder: 'rgba(250, 122, 88, 0.45)',
+    headerBg: 'rgba(255, 251, 248, 0.74)',
+    inputBg: 'rgba(255, 247, 242, 0.58)',
+    bubbleReceivedBg: 'rgba(255, 255, 255, 0.76)',
+    bubbleReceivedBorder: 'rgba(255, 255, 255, 0.90)',
+    specularHighlight: 'rgba(255, 255, 255, 0.75)',
+  };
+}

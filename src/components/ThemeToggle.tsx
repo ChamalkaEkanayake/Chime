@@ -2,7 +2,12 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import React from 'react';
 import { Pressable, StyleSheet, Text } from 'react-native';
 
-import { radii, spacing } from '@/constants/theme';
+import {
+  getGlassTokens,
+  glassWebSubtleBlur,
+  radii,
+  spacing,
+} from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
 
 interface ThemeToggleProps {
@@ -11,6 +16,7 @@ interface ThemeToggleProps {
 
 export function ThemeToggle({ compact = false }: ThemeToggleProps) {
   const { isDark, colors, toggleTheme } = useTheme();
+  const glass = getGlassTokens(isDark);
 
   return (
     <Pressable
@@ -22,9 +28,10 @@ export function ThemeToggle({ compact = false }: ThemeToggleProps) {
       style={({ pressed }) => [
         styles.button,
         compact && styles.compactButton,
+        glassWebSubtleBlur,
         {
-          backgroundColor: colors.surfaceMuted,
-          borderColor: colors.border,
+          backgroundColor: glass.pillBg,
+          borderColor: glass.cardBorder,
           opacity: pressed ? 0.78 : 1,
         },
       ]}

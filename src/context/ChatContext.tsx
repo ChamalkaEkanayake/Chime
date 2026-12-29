@@ -17,6 +17,7 @@ import type {
   DeleteMessageMode,
   Message,
   SendMessageOptions,
+  StarredMessageItem,
   User,
 } from '@/types/chat';
 
@@ -51,6 +52,11 @@ interface ChatContextValue {
   ) => Promise<void>;
   markConversationRead: (conversationId: string) => Promise<void>;
   blockedUserIds: string[];
+  starredMessages: StarredMessageItem[];
+  toggleStarMessage: (
+    conversationId: string,
+    messageId: string
+  ) => Promise<void>;
   togglePinConversation: (conversationId: string) => Promise<void>;
   toggleMuteConversation: (conversationId: string) => Promise<void>;
   toggleArchiveConversation: (conversationId: string) => Promise<void>;
@@ -74,6 +80,9 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   const [conversations, setConversations] = useState<ConversationPreview[]>([]);
   const [directoryUsers, setDirectoryUsers] = useState<User[]>([]);
   const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
+  const [starredMessages, setStarredMessages] = useState<StarredMessageItem[]>(
+    []
+  );
   const [messagesByConversation, setMessagesByConversation] = useState<
     Record<string, Message[]>
   >({});
@@ -98,6 +107,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       setConversations([]);
       setDirectoryUsers([]);
       setBlockedUserIds([]);
+      setStarredMessages([]);
       setMessagesByConversation({});
       setTypingConversationIds({});
       setBackupInfo(null);
@@ -106,15 +116,18 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
 
     setIsLoadingChats(true);
     try {
-      const [convList, usersList, blockedIds, backup] = await Promise.all([
-        chatService.listConversations(user.id),
-        chatService.listUsers(user.id),
-        chatService.listBlockedUserIds(user.id),
-        chatService.getBackupInfo(user.id),
-      ]);
+      const [convList, usersList, blockedIds, starredList, backup] =
+        await Promise.all([
+          chatService.listConversations(user.id),
+          chatService.listUsers(user.id),
+          chatService.listBlockedUserIds(user.id),
+          chatService.listStarredMessages(user.id),
+          chatService.getBackupInfo(user.id),
+        ]);
       setConversations(convList);
       setDirectoryUsers(usersList);
       setBlockedUserIds(blockedIds);
+      setStarredMessages(starredList);
       setTypingConversationIds({});
       setBackupInfo(backup);
     } finally {
@@ -133,22 +146,26 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         setConversations([]);
         setDirectoryUsers([]);
         setBlockedUserIds([]);
+        setStarredMessages([]);
         setMessagesByConversation({});
         setTypingConversationIds({});
         setBackupInfo(null);
         return;
       }
 
-      const [convList, usersList, blockedIds, backup] = await Promise.all([
-        chatService.listConversations(user.id),
-        chatService.listUsers(user.id),
-        chatService.listBlockedUserIds(user.id),
-        chatService.getBackupInfo(user.id),
-      ]);
+      const [convList, usersList, blockedIds, starredList, backup] =
+        await Promise.all([
+          chatService.listConversations(user.id),
+          chatService.listUsers(user.id),
+          chatService.listBlockedUserIds(user.id),
+          chatService.listStarredMessages(user.id),
+          chatService.getBackupInfo(user.id),
+        ]);
       if (!active) return;
       setConversations(convList);
       setDirectoryUsers(usersList);
       setBlockedUserIds(blockedIds);
+      setStarredMessages(starredList);
       setTypingConversationIds({});
       setBackupInfo(backup);
     };
@@ -330,12 +347,31 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         [conversationId]: updatedMessages,
       }));
 
-      const [refreshedConvs, backup] = await Promise.all([
+      const [refreshedConvs, starredList, backup] = await Promise.all([
         chatService.listConversations(user.id),
+        chatService.listStarredMessages(user.id),
         chatService.getBackupInfo(user.id),
       ]);
       setConversations(refreshedConvs);
+      setStarredMessages(starredList);
       setBackupInfo(backup);
+    },
+    [user]
+  );
+
+  const toggleStarMessage = useCallback(
+    async (conversationId: string, messageId: string) => {
+      if (!user) return;
+      const updatedMessages = await chatService.toggleStarMessage(
+        conversationId,
+        messageId
+      );
+      setMessagesByConversation((prev) => ({
+        ...prev,
+        [conversationId]: updatedMessages,
+      }));
+      const starredList = await chatService.listStarredMessages(user.id);
+      setStarredMessages(starredList);
     },
     [user]
   );
@@ -406,7 +442,11 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         delete copy[conversationId];
         return copy;
       });
-      const backup = await chatService.getBackupInfo(user.id);
+      const [starredList, backup] = await Promise.all([
+        chatService.listStarredMessages(user.id),
+        chatService.getBackupInfo(user.id),
+      ]);
+      setStarredMessages(starredList);
       setBackupInfo(backup);
     },
     [user]
@@ -501,6 +541,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       markViewOnceOpened,
       markConversationRead,
       blockedUserIds,
+      starredMessages,
+      toggleStarMessage,
       togglePinConversation,
       toggleMuteConversation,
       toggleArchiveConversation,
@@ -530,6 +572,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       markViewOnceOpened,
       markConversationRead,
       blockedUserIds,
+      starredMessages,
+      toggleStarMessage,
       togglePinConversation,
       toggleMuteConversation,
       toggleArchiveConversation,

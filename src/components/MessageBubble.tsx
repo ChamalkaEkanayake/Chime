@@ -5,7 +5,13 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ImageOverlayLayer } from '@/components/ImageOverlayLayer';
 import { VoiceNotePlayer } from '@/components/VoiceNotePlayer';
-import { radii, spacing } from '@/constants/theme';
+import {
+  getGlassTokens,
+  glassShadow,
+  glassWebSubtleBlur,
+  radii,
+  spacing,
+} from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
 import type { Message } from '@/types/chat';
 import { formatMessageTime } from '@/utils/formatTime';
@@ -37,7 +43,8 @@ export function MessageBubble({
   onOpenActions,
   onOpenImage,
 }: MessageBubbleProps) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  const glass = getGlassTokens(isDark);
   const timeText = formatMessageTime(message.createdAt);
   const isDeleted = Boolean(message.isDeletedForEveryone);
   const isViewOnce = Boolean(message.isViewOnce) && !isDeleted;
@@ -86,7 +93,7 @@ export function MessageBubble({
           {
             backgroundColor: isMine
               ? 'rgba(255, 255, 255, 0.16)'
-              : colors.surfaceMuted,
+              : glass.pillBg,
             opacity: pressed ? 0.65 : 1,
           },
         ]}
@@ -110,7 +117,7 @@ export function MessageBubble({
               borderLeftColor: '#FFFFFF',
             }
           : {
-              backgroundColor: colors.surfaceMuted,
+              backgroundColor: glass.inputBg,
               borderLeftColor: colors.primary,
             },
       ]}
@@ -154,11 +161,14 @@ export function MessageBubble({
             onPress={() => onReact(message, item.emoji)}
             style={({ pressed }) => [
               styles.reactionPill,
+              glassWebSubtleBlur,
               {
                 backgroundColor: item.reactedByMe
-                  ? colors.primarySoft
-                  : colors.surface,
-                borderColor: item.reactedByMe ? colors.primary : colors.border,
+                  ? glass.pillActiveBg
+                  : glass.cardBg,
+                borderColor: item.reactedByMe
+                  ? glass.pillActiveBorder
+                  : glass.cardBorder,
                 opacity: pressed ? 0.75 : 1,
               },
             ]}
@@ -245,6 +255,9 @@ export function MessageBubble({
 
           {showOverlayTime && (
             <View style={styles.photoOverlayMeta}>
+              {Boolean(message.isStarred) && (
+                <Ionicons name="star" size={10} color="#FFFFFF" />
+              )}
               <Text style={styles.photoOverlayTime}>{timeText}</Text>
               {renderStatusTicks(true)}
             </View>
@@ -266,6 +279,15 @@ export function MessageBubble({
               {message.text}
             </Text>
             <View style={styles.metaRow}>
+              {Boolean(message.isStarred) && (
+                <Ionicons
+                  name="star"
+                  size={10}
+                  color={
+                    isMine ? colors.bubbleSentMeta : colors.bubbleReceivedMeta
+                  }
+                />
+              )}
               <Text
                 style={[
                   styles.time,
@@ -304,7 +326,7 @@ export function MessageBubble({
           colors={[colors.bubbleSentStart, colors.bubbleSentEnd]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
-          style={[styles.photoBubbleShell, styles.bubbleMine]}
+          style={[styles.photoBubbleShell, styles.bubbleMine, glassShadow]}
         >
           {photoBody}
         </LinearGradient>
@@ -316,7 +338,13 @@ export function MessageBubble({
         style={[
           styles.photoBubbleShell,
           styles.bubblePeerCorners,
-          { backgroundColor: colors.bubbleReceived },
+          styles.photoBubblePeerBorder,
+          glassShadow,
+          glassWebSubtleBlur,
+          {
+            backgroundColor: glass.bubbleReceivedBg,
+            borderColor: glass.bubbleReceivedBorder,
+          },
         ]}
       >
         {photoBody}
@@ -455,12 +483,15 @@ export function MessageBubble({
             colors={[colors.bubbleSentStart, colors.bubbleSentEnd]}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
-            style={[styles.bubble, styles.bubbleMine]}
+            style={[styles.bubble, styles.bubbleMine, glassShadow]}
           >
             {messageHeader}
             {!isDeleted && quoteBlock}
             {standardContent}
             <View style={styles.metaRow}>
+              {!isDeleted && Boolean(message.isStarred) && (
+                <Ionicons name="star" size={10} color={colors.bubbleSentMeta} />
+              )}
               <Text style={[styles.time, { color: colors.bubbleSentMeta }]}>
                 {timeText}
               </Text>
@@ -472,9 +503,11 @@ export function MessageBubble({
             style={[
               styles.bubble,
               styles.bubblePeer,
+              glassShadow,
+              glassWebSubtleBlur,
               {
-                backgroundColor: colors.bubbleReceived,
-                borderColor: colors.bubbleReceivedBorder,
+                backgroundColor: glass.bubbleReceivedBg,
+                borderColor: glass.bubbleReceivedBorder,
               },
             ]}
           >
@@ -482,6 +515,13 @@ export function MessageBubble({
             {!isDeleted && quoteBlock}
             {standardContent}
             <View style={styles.metaRow}>
+              {!isDeleted && Boolean(message.isStarred) && (
+                <Ionicons
+                  name="star"
+                  size={10}
+                  color={colors.bubbleReceivedMeta}
+                />
+              )}
               <Text style={[styles.time, { color: colors.bubbleReceivedMeta }]}>
                 {timeText}
               </Text>
@@ -534,6 +574,9 @@ const styles = StyleSheet.create({
     borderRadius: radii.lg,
     overflow: 'hidden',
     width: 256,
+  },
+  photoBubblePeerBorder: {
+    borderWidth: 1,
   },
   photoCard: {
     width: 256,

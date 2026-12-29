@@ -16,15 +16,24 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BrandLogo } from '@/components/BrandLogo';
+import { LiquidBackdrop } from '@/components/LiquidBackdrop';
 import { ThemeToggle } from '@/components/ThemeToggle';
-import { radii, spacing } from '@/constants/theme';
+import {
+  getGlassTokens,
+  glassShadow,
+  glassWebBlur,
+  glassWebSubtleBlur,
+  radii,
+  spacing,
+} from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 
 export default function RegisterScreen() {
   const router = useRouter();
   const { signUp } = useAuth();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  const glass = getGlassTokens(isDark);
 
   const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
@@ -63,6 +72,7 @@ export default function RegisterScreen() {
     <SafeAreaView
       style={[styles.safe, { backgroundColor: colors.background }]}
     >
+      <LiquidBackdrop />
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -78,9 +88,11 @@ export default function RegisterScreen() {
           <View
             style={[
               styles.card,
+              glassShadow,
+              glassWebBlur,
               {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
+                backgroundColor: glass.cardBg,
+                borderColor: glass.cardBorder,
               },
             ]}
           >
@@ -120,9 +132,10 @@ export default function RegisterScreen() {
                 <View
                   style={[
                     styles.inputWrap,
+                    glassWebSubtleBlur,
                     {
-                      backgroundColor: colors.surfaceMuted,
-                      borderColor: colors.border,
+                      backgroundColor: glass.inputBg,
+                      borderColor: glass.cardBorder,
                     },
                   ]}
                 >
@@ -149,9 +162,10 @@ export default function RegisterScreen() {
                 <View
                   style={[
                     styles.inputWrap,
+                    glassWebSubtleBlur,
                     {
-                      backgroundColor: colors.surfaceMuted,
-                      borderColor: colors.border,
+                      backgroundColor: glass.inputBg,
+                      borderColor: glass.cardBorder,
                     },
                   ]}
                 >
@@ -177,9 +191,10 @@ export default function RegisterScreen() {
                 <View
                   style={[
                     styles.inputWrap,
+                    glassWebSubtleBlur,
                     {
-                      backgroundColor: colors.surfaceMuted,
-                      borderColor: colors.border,
+                      backgroundColor: glass.inputBg,
+                      borderColor: glass.cardBorder,
                     },
                   ]}
                 >
@@ -208,9 +223,10 @@ export default function RegisterScreen() {
                 <View
                   style={[
                     styles.inputWrap,
+                    glassWebSubtleBlur,
                     {
-                      backgroundColor: colors.surfaceMuted,
-                      borderColor: colors.border,
+                      backgroundColor: glass.inputBg,
+                      borderColor: glass.cardBorder,
                     },
                   ]}
                 >
