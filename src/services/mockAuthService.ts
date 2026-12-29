@@ -6,14 +6,36 @@ import {
   SEED_DEMO_ACCOUNT,
   type StoredMockAccount,
 } from '@/services/mockData';
-import type { SignInInput, SignUpInput, User } from '@/types/chat';
+import type {
+  PrivacySettings,
+  ProfileUpdateInput,
+  SignInInput,
+  SignUpInput,
+  User,
+} from '@/types/chat';
 
 const ACCOUNTS_KEY = 'chime.mock.accounts.v1';
 const SESSION_KEY = 'chime.mock.session.v1';
 
+export const DEFAULT_PRIVACY_SETTINGS: PrivacySettings = {
+  showLastSeen: true,
+  showOnlineStatus: true,
+  readReceipts: true,
+};
+
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
 const normalizeUsername = (username: string) =>
   username.trim().replace(/^@+/, '').toLowerCase();
+
+function withDefaultPrivacy(user: User): User {
+  return {
+    ...user,
+    privacy: {
+      ...DEFAULT_PRIVACY_SETTINGS,
+      ...user.privacy,
+    },
+  };
+}
 
 async function readAccounts(): Promise<StoredMockAccount[]> {
   try {
@@ -41,7 +63,7 @@ export class MockAuthService implements IAuthService {
     try {
       const raw = await AsyncStorage.getItem(SESSION_KEY);
       if (!raw) return null;
-      return JSON.parse(raw) as User;
+      return withDefaultPrivacy(JSON.parse(raw) as User);
     } catch {
       return null;
     }
@@ -61,10 +83,12 @@ export class MockAuthService implements IAuthService {
     );
 
     if (!match || match.password !== password) {
-      throw new Error('Invalid email or password. Try the demo account or sign up.');
+      throw new Error(
+        'Invalid email or password. Try the demo account or sign up.'
+      );
     }
 
-    const signedInUser: User = { ...match.user, isOnline: true };
+    const signedInUser = withDefaultPrivacy({ ...match.user, isOnline: true });
     await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(signedInUser));
     return signedInUser;
   }
@@ -107,11 +131,105 @@ export class MockAuthService implements IAuthService {
       avatarColor: AVATAR_PALETTE[colorIndex],
       bio: 'Hey there! I am using Chime.',
       isOnline: true,
+      privacy: { ...DEFAULT_PRIVACY_SETTINGS },
     };
 
     await writeAccounts([...accounts, { user: newUser, password }]);
     await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(newUser));
     return newUser;
+  }
+
+  async updateProfile(
+    userId: string,
+    input: ProfileUpdateInput
+  ): Promise<User> {
+    const displayName = input.displayName.trim();
+    const username = normalizeUsername(input.username);
+    const bio = input.bio.trim();
+
+    if (!displayName) {
+      throw new Error('Display name cannot be empty.');
+    }
+    if (!username || !/^[a-z0-9_]{3,20}$/.test(username)) {
+      throw new Error(
+        'Username must be 3–20 characters (letters, numbers, or underscores).'
+      );
+    }
+
+    const accounts = await readAccounts();
+    if (
+      accounts.some(
+        (acc) => acc.user.id !== userId && acc.user.username === username
+      )
+    ) {
+      throw new Error(`@${username} is already taken.`);
+    }
+
+    const currentSession = await this.getCurrentUser();
+    let updatedUser: User | null = null;
+
+    const nextAccounts = accounts.map((acc) => {
+      if (acc.user.id !== userId) return acc;
+      updatedUser = withDefaultPrivacy({
+        ...acc.user,
+        displayName,
+        username,
+        bio,
+        avatarColor: input.avatarColor ?? acc.user.avatarColor,
+      });
+      return { ...acc, user: updatedUser };
+    });
+
+    if (!updatedUser) {
+      if (!currentSession || currentSession.id !== userId) {
+        throw new Error('Account not found.');
+      }
+      updatedUser = withDefaultPrivacy({
+        ...currentSession,
+        displayName,
+        username,
+        bio,
+        avatarColor: input.avatarColor ?? currentSession.avatarColor,
+      });
+    } else {
+      await writeAccounts(nextAccounts);
+    }
+
+    await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(updatedUser));
+    return updatedUser;
+  }
+
+  async updatePrivacy(
+    userId: string,
+    privacy: PrivacySettings
+  ): Promise<User> {
+    const accounts = await readAccounts();
+    const currentSession = await this.getCurrentUser();
+    let updatedUser: User | null = null;
+
+    const nextAccounts = accounts.map((acc) => {
+      if (acc.user.id !== userId) return acc;
+      updatedUser = {
+        ...acc.user,
+        privacy: { ...privacy },
+      };
+      return { ...acc, user: updatedUser };
+    });
+
+    if (!updatedUser) {
+      if (!currentSession || currentSession.id !== userId) {
+        throw new Error('Account not found.');
+      }
+      updatedUser = {
+        ...currentSession,
+        privacy: { ...privacy },
+      };
+    } else {
+      await writeAccounts(nextAccounts);
+    }
+
+    await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(updatedUser));
+    return updatedUser;
   }
 
   async signOut(): Promise<void> {

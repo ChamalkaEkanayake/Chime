@@ -151,7 +151,11 @@ export function ChatThread({
         data={messages}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => (
-          <MessageBubble message={item} isMine={item.senderId === user?.id} />
+          <MessageBubble
+            message={item}
+            isMine={item.senderId === user?.id}
+            readReceiptsEnabled={user?.privacy?.readReceipts ?? true}
+          />
         )}
         contentContainerStyle={styles.messagesContent}
         ListEmptyComponent={

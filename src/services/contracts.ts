@@ -1,6 +1,9 @@
 import type {
+  BackupInfo,
   ConversationPreview,
   Message,
+  PrivacySettings,
+  ProfileUpdateInput,
   SignInInput,
   SignUpInput,
   User,
@@ -14,6 +17,8 @@ export interface IAuthService {
   getCurrentUser(): Promise<User | null>;
   signIn(input: SignInInput): Promise<User>;
   signUp(input: SignUpInput): Promise<User>;
+  updateProfile(userId: string, input: ProfileUpdateInput): Promise<User>;
+  updatePrivacy(userId: string, privacy: PrivacySettings): Promise<User>;
   signOut(): Promise<void>;
 }
 
@@ -41,4 +46,7 @@ export interface IChatService {
     peerId: string,
     userText: string
   ): Promise<Message | null>;
+  getBackupInfo(currentUserId: string): Promise<BackupInfo>;
+  createBackup(currentUserId: string): Promise<BackupInfo>;
+  exportBackupJson(currentUserId: string): Promise<string>;
 }

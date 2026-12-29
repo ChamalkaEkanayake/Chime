@@ -32,7 +32,7 @@ export default function ChatsHomeScreen() {
   const isSplitView = width >= SPLIT_BREAKPOINT;
 
   const { colors } = useTheme();
-  const { user, signOut } = useAuth();
+  const { user } = useAuth();
   const {
     conversations,
     directoryUsers,
@@ -82,12 +82,6 @@ export default function ChatsHomeScreen() {
     openConversation(preview);
   };
 
-  const handleSignOut = async () => {
-    setActiveConversationId(null);
-    await signOut();
-    router.replace('/login');
-  };
-
   if (!user) return null;
 
   return (
@@ -115,7 +109,15 @@ export default function ChatsHomeScreen() {
               },
             ]}
           >
-            <View style={styles.brandRow}>
+            <Pressable
+              onPress={() => router.push('/profile')}
+              accessibilityRole="button"
+              accessibilityLabel="Open profile and settings"
+              style={({ pressed }) => [
+                styles.brandRow,
+                { opacity: pressed ? 0.78 : 1 },
+              ]}
+            >
               <BrandLogo size={38} />
               <View style={styles.userBadge}>
                 <Text style={[styles.appTitle, { color: colors.text }]}>
@@ -128,7 +130,7 @@ export default function ChatsHomeScreen() {
                   {user.displayName} • @{user.username}
                 </Text>
               </View>
-            </View>
+            </Pressable>
 
             <View style={styles.headerActions}>
               <Pressable
@@ -154,9 +156,9 @@ export default function ChatsHomeScreen() {
               <ThemeToggle compact />
 
               <Pressable
-                onPress={handleSignOut}
+                onPress={() => router.push('/profile')}
                 accessibilityRole="button"
-                accessibilityLabel="Sign out"
+                accessibilityLabel="Profile and settings"
                 style={({ pressed }) => [
                   styles.iconBtn,
                   {
@@ -167,7 +169,7 @@ export default function ChatsHomeScreen() {
                 ]}
               >
                 <Ionicons
-                  name="log-out-outline"
+                  name="person-outline"
                   size={18}
                   color={colors.textSecondary}
                 />

@@ -1,5 +1,25 @@
 export type MessageStatus = 'sending' | 'sent' | 'delivered' | 'read';
 
+export interface PrivacySettings {
+  showLastSeen: boolean;
+  showOnlineStatus: boolean;
+  readReceipts: boolean;
+}
+
+export interface ProfileUpdateInput {
+  displayName: string;
+  username: string;
+  bio: string;
+  avatarColor?: string;
+}
+
+export interface BackupInfo {
+  lastBackupAt: string | null;
+  conversationCount: number;
+  messageCount: number;
+  sizeLabel: string;
+}
+
 export interface User {
   id: string;
   email: string;
@@ -9,6 +29,7 @@ export interface User {
   bio?: string;
   isOnline?: boolean;
   lastSeen?: string;
+  privacy?: PrivacySettings;
 }
 
 export interface SignInInput {
