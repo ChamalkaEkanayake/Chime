@@ -50,6 +50,13 @@ interface ChatContextValue {
     messageId: string
   ) => Promise<void>;
   markConversationRead: (conversationId: string) => Promise<void>;
+  blockedUserIds: string[];
+  togglePinConversation: (conversationId: string) => Promise<void>;
+  toggleMuteConversation: (conversationId: string) => Promise<void>;
+  toggleArchiveConversation: (conversationId: string) => Promise<void>;
+  deleteConversation: (conversationId: string) => Promise<void>;
+  blockUser: (peerId: string) => Promise<void>;
+  unblockUser: (peerId: string) => Promise<void>;
   refreshBackupInfo: () => Promise<void>;
   connectGoogleAccount: (googleEmail: string) => Promise<BackupInfo>;
   disconnectGoogleAccount: () => Promise<BackupInfo>;
@@ -66,6 +73,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const [conversations, setConversations] = useState<ConversationPreview[]>([]);
   const [directoryUsers, setDirectoryUsers] = useState<User[]>([]);
+  const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
   const [messagesByConversation, setMessagesByConversation] = useState<
     Record<string, Message[]>
   >({});
@@ -89,6 +97,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     if (!user) {
       setConversations([]);
       setDirectoryUsers([]);
+      setBlockedUserIds([]);
       setMessagesByConversation({});
       setTypingConversationIds({});
       setBackupInfo(null);
@@ -97,13 +106,15 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
 
     setIsLoadingChats(true);
     try {
-      const [convList, usersList, backup] = await Promise.all([
+      const [convList, usersList, blockedIds, backup] = await Promise.all([
         chatService.listConversations(user.id),
         chatService.listUsers(user.id),
+        chatService.listBlockedUserIds(user.id),
         chatService.getBackupInfo(user.id),
       ]);
       setConversations(convList);
       setDirectoryUsers(usersList);
+      setBlockedUserIds(blockedIds);
       setTypingConversationIds({});
       setBackupInfo(backup);
     } finally {
@@ -121,20 +132,23 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         if (!active) return;
         setConversations([]);
         setDirectoryUsers([]);
+        setBlockedUserIds([]);
         setMessagesByConversation({});
         setTypingConversationIds({});
         setBackupInfo(null);
         return;
       }
 
-      const [convList, usersList, backup] = await Promise.all([
+      const [convList, usersList, blockedIds, backup] = await Promise.all([
         chatService.listConversations(user.id),
         chatService.listUsers(user.id),
+        chatService.listBlockedUserIds(user.id),
         chatService.getBackupInfo(user.id),
       ]);
       if (!active) return;
       setConversations(convList);
       setDirectoryUsers(usersList);
+      setBlockedUserIds(blockedIds);
       setTypingConversationIds({});
       setBackupInfo(backup);
     };
@@ -343,6 +357,79 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     [user]
   );
 
+  const togglePinConversation = useCallback(
+    async (conversationId: string) => {
+      if (!user) return;
+      const next = await chatService.togglePinConversation(
+        user.id,
+        conversationId
+      );
+      setConversations(next);
+    },
+    [user]
+  );
+
+  const toggleMuteConversation = useCallback(
+    async (conversationId: string) => {
+      if (!user) return;
+      const next = await chatService.toggleMuteConversation(
+        user.id,
+        conversationId
+      );
+      setConversations(next);
+    },
+    [user]
+  );
+
+  const toggleArchiveConversation = useCallback(
+    async (conversationId: string) => {
+      if (!user) return;
+      const next = await chatService.toggleArchiveConversation(
+        user.id,
+        conversationId
+      );
+      setConversations(next);
+    },
+    [user]
+  );
+
+  const deleteConversation = useCallback(
+    async (conversationId: string) => {
+      if (!user) return;
+      const next = await chatService.deleteConversation(
+        user.id,
+        conversationId
+      );
+      setConversations(next);
+      setMessagesByConversation((prev) => {
+        const copy = { ...prev };
+        delete copy[conversationId];
+        return copy;
+      });
+      const backup = await chatService.getBackupInfo(user.id);
+      setBackupInfo(backup);
+    },
+    [user]
+  );
+
+  const blockUser = useCallback(
+    async (peerId: string) => {
+      if (!user) return;
+      const next = await chatService.blockUser(user.id, peerId);
+      setBlockedUserIds(next);
+    },
+    [user]
+  );
+
+  const unblockUser = useCallback(
+    async (peerId: string) => {
+      if (!user) return;
+      const next = await chatService.unblockUser(user.id, peerId);
+      setBlockedUserIds(next);
+    },
+    [user]
+  );
+
   const refreshBackupInfo = useCallback(async () => {
     if (!user) return;
     const backup = await chatService.getBackupInfo(user.id);
@@ -413,6 +500,13 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       deleteMessage,
       markViewOnceOpened,
       markConversationRead,
+      blockedUserIds,
+      togglePinConversation,
+      toggleMuteConversation,
+      toggleArchiveConversation,
+      deleteConversation,
+      blockUser,
+      unblockUser,
       refreshBackupInfo,
       connectGoogleAccount,
       disconnectGoogleAccount,
@@ -435,6 +529,13 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       deleteMessage,
       markViewOnceOpened,
       markConversationRead,
+      blockedUserIds,
+      togglePinConversation,
+      toggleMuteConversation,
+      toggleArchiveConversation,
+      deleteConversation,
+      blockUser,
+      unblockUser,
       refreshBackupInfo,
       connectGoogleAccount,
       disconnectGoogleAccount,

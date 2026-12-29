@@ -14,6 +14,7 @@ interface ChatListItemProps {
   isActive?: boolean;
   isTyping?: boolean;
   onPress: () => void;
+  onLongPress?: () => void;
 }
 
 export function ChatListItem({
@@ -22,15 +23,20 @@ export function ChatListItem({
   isActive = false,
   isTyping = false,
   onPress,
+  onLongPress,
 }: ChatListItemProps) {
   const { colors } = useTheme();
   const { conversation, peer } = item;
   const isMine = conversation.lastMessageSenderId === currentUserId;
   const hasUnread = conversation.unreadCount > 0;
+  const isPinned = Boolean(conversation.isPinned);
+  const isMuted = Boolean(conversation.isMuted);
 
   return (
     <Pressable
       onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={350}
       style={({ pressed }) => [
         styles.row,
         {
@@ -52,16 +58,28 @@ export function ChatListItem({
 
       <View style={styles.content}>
         <View style={styles.topRow}>
-          <Text
-            numberOfLines={1}
-            style={[styles.name, { color: colors.text }]}
-          >
-            {peer.displayName}
-          </Text>
+          <View style={styles.nameWrap}>
+            <Text
+              numberOfLines={1}
+              style={[styles.name, { color: colors.text }]}
+            >
+              {peer.displayName}
+            </Text>
+            {isMuted && (
+              <Ionicons
+                name="volume-mute"
+                size={14}
+                color={colors.textMuted}
+              />
+            )}
+          </View>
           <Text
             style={[
               styles.time,
-              { color: hasUnread ? colors.primary : colors.textMuted },
+              {
+                color:
+                  hasUnread && !isMuted ? colors.primary : colors.textMuted,
+              },
             ]}
           >
             {formatConversationTimestamp(conversation.lastMessageAt)}
@@ -98,20 +116,29 @@ export function ChatListItem({
             </Text>
           </View>
 
-          {hasUnread && (
-            <View
-              style={[
-                styles.unreadBadge,
-                { backgroundColor: colors.unreadBadge },
-              ]}
-            >
-              <Text
-                style={[styles.unreadText, { color: colors.unreadBadgeText }]}
+          <View style={styles.badgesRow}>
+            {isPinned && (
+              <Ionicons name="pin" size={14} color={colors.primary} />
+            )}
+            {hasUnread && (
+              <View
+                style={[
+                  styles.unreadBadge,
+                  {
+                    backgroundColor: isMuted
+                      ? colors.textMuted
+                      : colors.unreadBadge,
+                  },
+                ]}
               >
-                {conversation.unreadCount}
-              </Text>
-            </View>
-          )}
+                <Text
+                  style={[styles.unreadText, { color: colors.unreadBadgeText }]}
+                >
+                  {conversation.unreadCount}
+                </Text>
+              </View>
+            )}
+          </View>
         </View>
       </View>
     </Pressable>
@@ -137,10 +164,16 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing.sm,
   },
-  name: {
+  nameWrap: {
     flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  name: {
     fontSize: 16,
     fontWeight: '700',
+    flexShrink: 1,
   },
   time: {
     fontSize: 12,
@@ -163,6 +196,11 @@ const styles = StyleSheet.create({
   preview: {
     flex: 1,
     fontSize: 14,
+  },
+  badgesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   unreadBadge: {
     minWidth: 22,

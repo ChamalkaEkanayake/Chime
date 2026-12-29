@@ -59,6 +59,25 @@ export interface IChatService {
     messageId: string
   ): Promise<Message[]>;
   markConversationRead(conversationId: string): Promise<void>;
+  togglePinConversation(
+    currentUserId: string,
+    conversationId: string
+  ): Promise<ConversationPreview[]>;
+  toggleMuteConversation(
+    currentUserId: string,
+    conversationId: string
+  ): Promise<ConversationPreview[]>;
+  toggleArchiveConversation(
+    currentUserId: string,
+    conversationId: string
+  ): Promise<ConversationPreview[]>;
+  deleteConversation(
+    currentUserId: string,
+    conversationId: string
+  ): Promise<ConversationPreview[]>;
+  listBlockedUserIds(currentUserId: string): Promise<string[]>;
+  blockUser(currentUserId: string, peerId: string): Promise<string[]>;
+  unblockUser(currentUserId: string, peerId: string): Promise<string[]>;
   generateMockReply(
     conversationId: string,
     peerId: string,
