@@ -10,7 +10,13 @@ import React, {
 
 import { useAuth } from '@/context/AuthContext';
 import { chatService } from '@/services/mockChatService';
-import type { BackupInfo, ConversationPreview, Message, User } from '@/types/chat';
+import type {
+  BackupFrequency,
+  BackupInfo,
+  ConversationPreview,
+  Message,
+  User,
+} from '@/types/chat';
 
 interface ChatContextValue {
   conversations: ConversationPreview[];
@@ -26,8 +32,13 @@ interface ChatContextValue {
   sendMessage: (conversationId: string, text: string) => Promise<void>;
   markConversationRead: (conversationId: string) => Promise<void>;
   refreshBackupInfo: () => Promise<void>;
+  connectGoogleAccount: (googleEmail: string) => Promise<BackupInfo>;
+  disconnectGoogleAccount: () => Promise<BackupInfo>;
+  updateBackupSettings: (settings: {
+    frequency?: BackupFrequency;
+    wifiOnly?: boolean;
+  }) => Promise<BackupInfo>;
   runChatBackup: () => Promise<BackupInfo>;
-  exportBackupJson: () => Promise<string>;
 }
 
 const ChatContext = createContext<ChatContextValue | null>(null);
@@ -243,6 +254,39 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     setBackupInfo(backup);
   }, [user]);
 
+  const connectGoogleAccount = useCallback(
+    async (googleEmail: string) => {
+      if (!user) {
+        throw new Error('You must be signed in to link a Google account.');
+      }
+      const info = await chatService.connectGoogleAccount(user.id, googleEmail);
+      setBackupInfo(info);
+      return info;
+    },
+    [user]
+  );
+
+  const disconnectGoogleAccount = useCallback(async () => {
+    if (!user) {
+      throw new Error('You must be signed in.');
+    }
+    const info = await chatService.disconnectGoogleAccount(user.id);
+    setBackupInfo(info);
+    return info;
+  }, [user]);
+
+  const updateBackupSettings = useCallback(
+    async (settings: { frequency?: BackupFrequency; wifiOnly?: boolean }) => {
+      if (!user) {
+        throw new Error('You must be signed in.');
+      }
+      const info = await chatService.updateBackupSettings(user.id, settings);
+      setBackupInfo(info);
+      return info;
+    },
+    [user]
+  );
+
   const runChatBackup = useCallback(async () => {
     if (!user) {
       throw new Error('You must be signed in to back up chats.');
@@ -255,13 +299,6 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsBackingUp(false);
     }
-  }, [user]);
-
-  const exportBackupJson = useCallback(async () => {
-    if (!user) {
-      throw new Error('You must be signed in to export chats.');
-    }
-    return chatService.exportBackupJson(user.id);
   }, [user]);
 
   const value = useMemo<ChatContextValue>(
@@ -279,8 +316,10 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       sendMessage,
       markConversationRead,
       refreshBackupInfo,
+      connectGoogleAccount,
+      disconnectGoogleAccount,
+      updateBackupSettings,
       runChatBackup,
-      exportBackupJson,
     }),
     [
       conversations,
@@ -296,8 +335,10 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       sendMessage,
       markConversationRead,
       refreshBackupInfo,
+      connectGoogleAccount,
+      disconnectGoogleAccount,
+      updateBackupSettings,
       runChatBackup,
-      exportBackupJson,
     ]
   );
 

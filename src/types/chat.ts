@@ -1,5 +1,7 @@
 export type MessageStatus = 'sending' | 'sent' | 'delivered' | 'read';
 
+export type BackupFrequency = 'off' | 'daily' | 'weekly' | 'monthly';
+
 export interface PrivacySettings {
   showLastSeen: boolean;
   showOnlineStatus: boolean;
@@ -14,10 +16,13 @@ export interface ProfileUpdateInput {
 }
 
 export interface BackupInfo {
+  googleAccountEmail: string | null;
   lastBackupAt: string | null;
   conversationCount: number;
   messageCount: number;
   sizeLabel: string;
+  frequency: BackupFrequency;
+  wifiOnly: boolean;
 }
 
 export interface User {
