@@ -16,8 +16,16 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BrandLogo } from '@/components/BrandLogo';
+import { LiquidBackdrop } from '@/components/LiquidBackdrop';
 import { ThemeToggle } from '@/components/ThemeToggle';
-import { radii, spacing } from '@/constants/theme';
+import {
+  getGlassTokens,
+  glassShadow,
+  glassWebBlur,
+  glassWebSubtleBlur,
+  radii,
+  spacing,
+} from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { DEMO_ACCOUNT_CREDENTIALS } from '@/services/mockData';
@@ -25,7 +33,8 @@ import { DEMO_ACCOUNT_CREDENTIALS } from '@/services/mockData';
 export default function LoginScreen() {
   const router = useRouter();
   const { signIn } = useAuth();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  const glass = getGlassTokens(isDark);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -56,6 +65,7 @@ export default function LoginScreen() {
     <SafeAreaView
       style={[styles.safe, { backgroundColor: colors.background }]}
     >
+      <LiquidBackdrop />
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -71,9 +81,11 @@ export default function LoginScreen() {
           <View
             style={[
               styles.card,
+              glassShadow,
+              glassWebBlur,
               {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
+                backgroundColor: glass.cardBg,
+                borderColor: glass.cardBorder,
               },
             ]}
           >
@@ -113,9 +125,10 @@ export default function LoginScreen() {
                 <View
                   style={[
                     styles.inputWrap,
+                    glassWebSubtleBlur,
                     {
-                      backgroundColor: colors.surfaceMuted,
-                      borderColor: colors.border,
+                      backgroundColor: glass.inputBg,
+                      borderColor: glass.cardBorder,
                     },
                   ]}
                 >
@@ -144,9 +157,10 @@ export default function LoginScreen() {
                 <View
                   style={[
                     styles.inputWrap,
+                    glassWebSubtleBlur,
                     {
-                      backgroundColor: colors.surfaceMuted,
-                      borderColor: colors.border,
+                      backgroundColor: glass.inputBg,
+                      borderColor: glass.cardBorder,
                     },
                   ]}
                 >
@@ -204,9 +218,10 @@ export default function LoginScreen() {
                 onPress={fillDemoCredentials}
                 style={({ pressed }) => [
                   styles.demoButton,
+                  glassWebSubtleBlur,
                   {
-                    backgroundColor: colors.primarySoft,
-                    borderColor: colors.border,
+                    backgroundColor: glass.pillActiveBg,
+                    borderColor: glass.pillActiveBorder,
                     opacity: pressed ? 0.8 : 1,
                   },
                 ]}

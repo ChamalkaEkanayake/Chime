@@ -24,6 +24,8 @@ import {
 } from 'react-native';
 
 import { Avatar } from '@/components/Avatar';
+import { ChatWallpaper } from '@/components/ChatWallpaper';
+import { ContactInfoModal } from '@/components/ContactInfoModal';
 import {
   ImageEditorModal,
   type EditedPhotoPayload,
@@ -32,7 +34,15 @@ import {
 import { ImageOverlayLayer } from '@/components/ImageOverlayLayer';
 import { MessageActionsModal } from '@/components/MessageActionsModal';
 import { MessageBubble } from '@/components/MessageBubble';
-import { radii, spacing } from '@/constants/theme';
+import {
+  getGlassTokens,
+  glassShadow,
+  glassWebBlur,
+  glassWebModalBackdropBlur,
+  glassWebSubtleBlur,
+  radii,
+  spacing,
+} from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useChat } from '@/context/ChatContext';
 import { useTheme } from '@/context/ThemeContext';
@@ -43,7 +53,11 @@ import type {
   Message,
   MessageReplyRef,
 } from '@/types/chat';
-import { formatDurationSeconds } from '@/utils/formatTime';
+import {
+  formatDurationSeconds,
+  formatMessageDatePill,
+  getMessageDateKey,
+} from '@/utils/formatTime';
 
 const WAVEFORM_BAR_COUNT = 22;
 
@@ -70,7 +84,8 @@ export function ChatThread({
   showBackButton = false,
   onBack,
 }: ChatThreadProps) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  const glass = getGlassTokens(isDark);
   const { user } = useAuth();
   const {
     messagesByConversation,
@@ -80,8 +95,14 @@ export function ChatThread({
     markConversationRead,
     sendMessage,
     toggleReaction,
+    toggleStarMessage,
     deleteMessage,
     markViewOnceOpened,
+    togglePinConversation,
+    toggleMuteConversation,
+    toggleArchiveConversation,
+    deleteConversation,
+    blockUser,
     unblockUser,
   } = useChat();
 
@@ -89,9 +110,13 @@ export function ChatThread({
   const [photoDraft, setPhotoDraft] = useState<SelectedPhotoDraft | null>(null);
   const [replyingTo, setReplyingTo] = useState<MessageReplyRef | null>(null);
   const [actionMessage, setActionMessage] = useState<Message | null>(null);
+  const [contactInfoOpen, setContactInfoOpen] = useState(false);
   const [lightboxMessage, setLightboxMessage] = useState<Message | null>(null);
   const [lightboxSize, setLightboxSize] = useState({ width: 320, height: 320 });
   const [copiedNotice, setCopiedNotice] = useState(false);
+  const [scrollAnchorCount, setScrollAnchorCount] = useState<number | null>(
+    null
+  );
 
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
@@ -100,11 +125,20 @@ export function ChatThread({
   const listRef = useRef<FlatList<Message>>(null);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const shouldAutoScrollRef = useRef(true);
+  const initialScrollSettledRef = useRef(false);
 
   const conversationId = preview.conversation.id;
   const messages = messagesByConversation[conversationId] ?? [];
   const isTyping = Boolean(typingConversationIds[conversationId]);
   const isBlocked = blockedUserIds.includes(preview.peer.id);
+  const isScrolledUp = scrollAnchorCount !== null;
+  const unreadBelowCount =
+    scrollAnchorCount !== null
+      ? messages
+          .slice(scrollAnchorCount)
+          .filter((m) => m.senderId !== user?.id).length
+      : 0;
 
   useEffect(() => {
     loadMessages(conversationId);
@@ -112,10 +146,12 @@ export function ChatThread({
   }, [conversationId, loadMessages, markConversationRead]);
 
   useEffect(() => {
-    if (messages.length > 0) {
+    if (messages.length > 0 && shouldAutoScrollRef.current) {
+      const animated = initialScrollSettledRef.current;
       const timer = setTimeout(() => {
-        listRef.current?.scrollToEnd({ animated: true });
-      }, 60);
+        listRef.current?.scrollToEnd({ animated });
+        initialScrollSettledRef.current = true;
+      }, 40);
       return () => clearTimeout(timer);
     }
   }, [messages.length, isTyping]);
@@ -147,11 +183,19 @@ export function ChatThread({
 
   const canSendText = Boolean(draft.trim());
 
+  const scrollToBottom = () => {
+    shouldAutoScrollRef.current = true;
+    setScrollAnchorCount(null);
+    listRef.current?.scrollToEnd({ animated: true });
+  };
+
   const handleSendText = async () => {
     const textToSend = draft.trim();
     if (!textToSend) return;
 
     const replyRef = replyingTo ?? undefined;
+    shouldAutoScrollRef.current = true;
+    setScrollAnchorCount(null);
     setDraft('');
     setReplyingTo(null);
 
@@ -192,6 +236,8 @@ export function ChatThread({
 
   const handleSendEditedPhoto = async (payload: EditedPhotoPayload) => {
     const replyRef = replyingTo ?? undefined;
+    shouldAutoScrollRef.current = true;
+    setScrollAnchorCount(null);
     setReplyingTo(null);
 
     await sendMessage(conversationId, {
@@ -232,6 +278,8 @@ export function ChatThread({
     setIsRecordingVoice(false);
     setRecordSeconds(0);
     setRecordSamples([]);
+    shouldAutoScrollRef.current = true;
+    setScrollAnchorCount(null);
     setReplyingTo(null);
 
     await sendMessage(conversationId, {
@@ -293,7 +341,7 @@ export function ChatThread({
 
   return (
     <KeyboardAvoidingView
-      style={[styles.container, { backgroundColor: colors.chatCanvas }]}
+      style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}
     >
@@ -301,9 +349,10 @@ export function ChatThread({
       <View
         style={[
           styles.header,
+          glassWebBlur,
           {
-            backgroundColor: colors.surface,
-            borderBottomColor: colors.border,
+            backgroundColor: glass.headerBg,
+            borderBottomColor: glass.cardBorder,
           },
         ]}
       >
@@ -320,47 +369,58 @@ export function ChatThread({
               <Ionicons name="chevron-back" size={24} color={colors.text} />
             </Pressable>
           )}
-          <Avatar
-            name={preview.peer.displayName}
-            color={preview.peer.avatarColor}
-            size={42}
-            isOnline={preview.peer.isOnline}
-          />
-          <View style={styles.peerInfo}>
-            <View style={styles.peerNameRow}>
+          <Pressable
+            onPress={() => setContactInfoOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel={`View ${preview.peer.displayName} details`}
+            style={({ pressed }) => [
+              styles.peerTrigger,
+              { opacity: pressed ? 0.72 : 1 },
+            ]}
+          >
+            <Avatar
+              name={preview.peer.displayName}
+              color={preview.peer.avatarColor}
+              size={42}
+              isOnline={!isBlocked && preview.peer.isOnline}
+            />
+            <View style={styles.peerInfo}>
+              <View style={styles.peerNameRow}>
+                <Text
+                  numberOfLines={1}
+                  style={[styles.peerName, { color: colors.text }]}
+                >
+                  {preview.peer.displayName}
+                </Text>
+                {preview.conversation.isMuted && (
+                  <Ionicons
+                    name="volume-mute"
+                    size={15}
+                    color={colors.textMuted}
+                  />
+                )}
+              </View>
               <Text
                 numberOfLines={1}
-                style={[styles.peerName, { color: colors.text }]}
+                style={[
+                  styles.peerStatus,
+                  { color: isTyping ? colors.primary : colors.textSecondary },
+                ]}
               >
-                {preview.peer.displayName}
+                {statusText}
               </Text>
-              {preview.conversation.isMuted && (
-                <Ionicons
-                  name="volume-mute"
-                  size={15}
-                  color={colors.textMuted}
-                />
-              )}
             </View>
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.peerStatus,
-                { color: isTyping ? colors.primary : colors.textSecondary },
-              ]}
-            >
-              {statusText}
-            </Text>
-          </View>
+          </Pressable>
         </View>
 
         {copiedNotice && (
           <View
             style={[
               styles.copiedPill,
+              glassWebSubtleBlur,
               {
-                backgroundColor: colors.primarySoft,
-                borderColor: colors.border,
+                backgroundColor: glass.pillActiveBg,
+                borderColor: glass.pillActiveBorder,
               },
             ]}
           >
@@ -372,87 +432,189 @@ export function ChatThread({
         )}
       </View>
 
-      {/* Messages List */}
-      <FlatList
-        ref={listRef}
-        data={messages}
-        keyExtractor={(item) => item.id}
-        showsVerticalScrollIndicator={false}
-        renderItem={({ item }) => (
-          <MessageBubble
-            message={item}
-            isMine={item.senderId === user?.id}
-            senderLabel={
-              item.senderId === user?.id
-                ? 'You'
-                : preview.peer.displayName.split(' ')[0]
+      {/* Messages List + Floating Scroll-to-Bottom Button */}
+      <View style={styles.messagesStage}>
+        <ChatWallpaper />
+        <FlatList
+          ref={listRef}
+          data={messages}
+          keyExtractor={(item) => item.id}
+          showsVerticalScrollIndicator={false}
+          initialNumToRender={30}
+          onContentSizeChange={() => {
+            if (messages.length > 0 && shouldAutoScrollRef.current) {
+              listRef.current?.scrollToEnd({
+                animated: initialScrollSettledRef.current,
+              });
             }
-            currentUserId={user?.id ?? ''}
-            readReceiptsEnabled={user?.privacy?.readReceipts ?? true}
-            onReact={handleReact}
-            onOpenActions={setActionMessage}
-            onOpenImage={setLightboxMessage}
-          />
-        )}
-        contentContainerStyle={styles.messagesContent}
-        ListEmptyComponent={
-          <View style={styles.emptyThread}>
-            <View
-              style={[
-                styles.emptyBadge,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.border,
-                },
-              ]}
-            >
-              <Ionicons
-                name="chatbubbles-outline"
-                size={28}
-                color={colors.primary}
-              />
-              <Text style={[styles.emptyTitle, { color: colors.text }]}>
-                Start chatting with {preview.peer.displayName}
-              </Text>
-              <Text
-                style={[styles.emptySubtitle, { color: colors.textSecondary }]}
-              >
-                Send a message, photo, or voice note —{' '}
-                {preview.peer.displayName.split(' ')[0]} will reply right away in
-                Phase 1 mock mode.
-              </Text>
-            </View>
-          </View>
-        }
-        ListFooterComponent={
-          isTyping ? (
-            <View style={styles.typingRow}>
+          }}
+          onLayout={() => {
+            if (messages.length > 0 && !initialScrollSettledRef.current) {
+              listRef.current?.scrollToEnd({ animated: false });
+            }
+          }}
+          onScroll={(e) => {
+            if (!initialScrollSettledRef.current) return;
+            const { contentOffset, contentSize, layoutMeasurement } =
+              e.nativeEvent;
+            const distanceFromBottom =
+              contentSize.height - layoutMeasurement.height - contentOffset.y;
+            const nearBottom = distanceFromBottom < 120;
+            shouldAutoScrollRef.current = nearBottom;
+            if (nearBottom) {
+              setScrollAnchorCount((prev) => (prev !== null ? null : prev));
+            } else {
+              setScrollAnchorCount((prev) =>
+                prev === null ? messages.length : prev
+              );
+            }
+          }}
+          scrollEventThrottle={100}
+          renderItem={({ item, index }) => {
+            const prevMsg = index > 0 ? messages[index - 1] : null;
+            const showDateDivider =
+              !prevMsg ||
+              getMessageDateKey(item.createdAt) !==
+                getMessageDateKey(prevMsg.createdAt);
+
+            return (
+              <>
+                {showDateDivider && (
+                  <View style={styles.datePillWrap}>
+                    <View
+                      style={[
+                        styles.datePill,
+                        glassWebSubtleBlur,
+                        glassShadow,
+                        {
+                          backgroundColor: glass.cardBg,
+                          borderColor: glass.cardBorder,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.datePillText,
+                          { color: colors.textSecondary },
+                        ]}
+                      >
+                        {formatMessageDatePill(item.createdAt)}
+                      </Text>
+                    </View>
+                  </View>
+                )}
+                <MessageBubble
+                  message={item}
+                  isMine={item.senderId === user?.id}
+                  senderLabel={
+                    item.senderId === user?.id
+                      ? 'You'
+                      : preview.peer.displayName.split(' ')[0]
+                  }
+                  currentUserId={user?.id ?? ''}
+                  readReceiptsEnabled={user?.privacy?.readReceipts ?? true}
+                  onReact={handleReact}
+                  onOpenActions={setActionMessage}
+                  onOpenImage={setLightboxMessage}
+                />
+              </>
+            );
+          }}
+          contentContainerStyle={styles.messagesContent}
+          ListEmptyComponent={
+            <View style={styles.emptyThread}>
               <View
                 style={[
-                  styles.typingPill,
+                  styles.emptyBadge,
+                  glassShadow,
+                  glassWebBlur,
                   {
-                    backgroundColor: colors.bubbleReceived,
-                    borderColor: colors.bubbleReceivedBorder,
+                    backgroundColor: glass.cardBg,
+                    borderColor: glass.cardBorder,
                   },
                 ]}
               >
-                <Text style={[styles.typingDots, { color: colors.primary }]}>
-                  {preview.peer.displayName.split(' ')[0]} is typing...
+                <Ionicons
+                  name="chatbubbles-outline"
+                  size={28}
+                  color={colors.primary}
+                />
+                <Text style={[styles.emptyTitle, { color: colors.text }]}>
+                  Start chatting with {preview.peer.displayName}
+                </Text>
+                <Text
+                  style={[styles.emptySubtitle, { color: colors.textSecondary }]}
+                >
+                  Send a message, photo, or voice note —{' '}
+                  {preview.peer.displayName.split(' ')[0]} will reply right away
+                  in Phase 1 mock mode.
                 </Text>
               </View>
             </View>
-          ) : undefined
-        }
-      />
+          }
+          ListFooterComponent={
+            isTyping ? (
+              <View style={styles.typingRow}>
+                <View
+                  style={[
+                    styles.typingPill,
+                    glassWebSubtleBlur,
+                    {
+                      backgroundColor: glass.bubbleReceivedBg,
+                      borderColor: glass.bubbleReceivedBorder,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.typingDots, { color: colors.primary }]}>
+                    {preview.peer.displayName.split(' ')[0]} is typing...
+                  </Text>
+                </View>
+              </View>
+            ) : undefined
+          }
+        />
+
+        {isScrolledUp && (
+          <Pressable
+            onPress={scrollToBottom}
+            accessibilityRole="button"
+            accessibilityLabel="Scroll to bottom"
+            style={({ pressed }) => [
+              styles.scrollBottomBtn,
+              glassWebBlur,
+              {
+                backgroundColor: glass.cardBg,
+                borderColor: glass.cardBorder,
+                opacity: pressed ? 0.8 : 1,
+              },
+            ]}
+          >
+            {unreadBelowCount > 0 && (
+              <View
+                style={[
+                  styles.scrollUnreadBadge,
+                  { backgroundColor: colors.primary },
+                ]}
+              >
+                <Text style={styles.scrollUnreadText}>
+                  {unreadBelowCount > 99 ? '99+' : unreadBelowCount}
+                </Text>
+              </View>
+            )}
+            <Ionicons name="chevron-down" size={20} color={colors.text} />
+          </Pressable>
+        )}
+      </View>
 
       {/* Reply / Quote Banner */}
       {replyingTo && (
         <View
           style={[
             styles.replyBar,
+            glassWebBlur,
             {
-              backgroundColor: colors.surface,
-              borderTopColor: colors.border,
+              backgroundColor: glass.headerBg,
+              borderTopColor: glass.cardBorder,
             },
           ]}
         >
@@ -485,9 +647,10 @@ export function ChatThread({
         <View
           style={[
             styles.blockedBar,
+            glassWebBlur,
             {
-              backgroundColor: colors.surface,
-              borderTopColor: colors.border,
+              backgroundColor: glass.headerBg,
+              borderTopColor: glass.cardBorder,
             },
           ]}
         >
@@ -498,9 +661,10 @@ export function ChatThread({
             onPress={() => void unblockUser(preview.peer.id)}
             style={({ pressed }) => [
               styles.unblockBtn,
+              glassWebSubtleBlur,
               {
-                backgroundColor: colors.primarySoft,
-                borderColor: colors.primary,
+                backgroundColor: glass.pillActiveBg,
+                borderColor: glass.pillActiveBorder,
                 opacity: pressed ? 0.78 : 1,
               },
             ]}
@@ -514,9 +678,10 @@ export function ChatThread({
         <View
           style={[
             styles.composerWrap,
+            glassWebBlur,
             {
-              backgroundColor: colors.surface,
-              borderTopColor: colors.border,
+              backgroundColor: glass.headerBg,
+              borderTopColor: glass.cardBorder,
             },
           ]}
         >
@@ -526,9 +691,10 @@ export function ChatThread({
             accessibilityLabel="Cancel voice recording"
             style={({ pressed }) => [
               styles.attachBtn,
+              glassWebSubtleBlur,
               {
                 backgroundColor: colors.dangerSoft,
-                borderColor: colors.border,
+                borderColor: glass.cardBorder,
                 opacity: pressed ? 0.75 : 1,
               },
             ]}
@@ -539,9 +705,10 @@ export function ChatThread({
           <View
             style={[
               styles.recordingPill,
+              glassWebSubtleBlur,
               {
-                backgroundColor: colors.surfaceMuted,
-                borderColor: colors.border,
+                backgroundColor: glass.inputBg,
+                borderColor: glass.cardBorder,
               },
             ]}
           >
@@ -590,9 +757,10 @@ export function ChatThread({
         <View
           style={[
             styles.composerWrap,
+            glassWebBlur,
             {
-              backgroundColor: colors.surface,
-              borderTopColor: colors.border,
+              backgroundColor: glass.headerBg,
+              borderTopColor: glass.cardBorder,
             },
           ]}
         >
@@ -602,9 +770,10 @@ export function ChatThread({
             accessibilityLabel="Attach photo"
             style={({ pressed }) => [
               styles.attachBtn,
+              glassWebSubtleBlur,
               {
-                backgroundColor: colors.surfaceMuted,
-                borderColor: colors.border,
+                backgroundColor: glass.pillBg,
+                borderColor: glass.cardBorder,
                 opacity: pressed ? 0.75 : 1,
               },
             ]}
@@ -615,9 +784,10 @@ export function ChatThread({
           <View
             style={[
               styles.inputShell,
+              glassWebSubtleBlur,
               {
-                backgroundColor: colors.surfaceMuted,
-                borderColor: colors.border,
+                backgroundColor: glass.inputBg,
+                borderColor: glass.cardBorder,
               },
             ]}
           >
@@ -676,6 +846,40 @@ export function ChatThread({
         </View>
       )}
 
+      {/* Contact Info Modal */}
+      <ContactInfoModal
+        key={`contact-info-${preview.peer.id}-${contactInfoOpen ? 'open' : 'closed'}`}
+        visible={contactInfoOpen}
+        preview={preview}
+        messages={messages}
+        isBlocked={isBlocked}
+        onClose={() => setContactInfoOpen(false)}
+        onFocusComposer={() => {
+          inputRef.current?.focus();
+        }}
+        onOpenMedia={(mediaMsg) => setLightboxMessage(mediaMsg)}
+        onTogglePin={() => {
+          void togglePinConversation(conversationId);
+        }}
+        onToggleMute={() => {
+          void toggleMuteConversation(conversationId);
+        }}
+        onToggleArchive={() => {
+          void toggleArchiveConversation(conversationId);
+        }}
+        onToggleBlock={() => {
+          if (isBlocked) {
+            void unblockUser(preview.peer.id);
+          } else {
+            void blockUser(preview.peer.id);
+          }
+        }}
+        onDeleteChat={() => {
+          void deleteConversation(conversationId);
+          if (onBack) onBack();
+        }}
+      />
+
       {/* Photo Upload Editor Modal */}
       <ImageEditorModal
         key={`photo-editor-${photoDraft?.uri ?? 'closed'}`}
@@ -699,6 +903,11 @@ export function ChatThread({
         onReply={() => {
           if (actionMessage) handleReply(actionMessage);
         }}
+        onToggleStar={() => {
+          if (actionMessage) {
+            void toggleStarMessage(conversationId, actionMessage.id);
+          }
+        }}
         onCopy={() => {
           if (actionMessage) void handleCopy(actionMessage);
         }}
@@ -714,7 +923,7 @@ export function ChatThread({
         animationType="fade"
         onRequestClose={handleCloseLightbox}
       >
-        <View style={styles.lightboxBackdrop}>
+        <View style={[styles.lightboxBackdrop, glassWebModalBackdropBlur]}>
           <View style={styles.lightboxTopBar}>
             <View style={styles.lightboxBadges}>
               {lightboxMessage?.isViewOnce && (
@@ -794,6 +1003,12 @@ const styles = StyleSheet.create({
   backBtn: {
     paddingRight: 2,
   },
+  peerTrigger: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
   peerInfo: {
     flex: 1,
     gap: 2,
@@ -824,6 +1039,55 @@ const styles = StyleSheet.create({
   copiedText: {
     fontSize: 12,
     fontWeight: '700',
+  },
+  messagesStage: {
+    flex: 1,
+    position: 'relative',
+  },
+  datePillWrap: {
+    alignItems: 'center',
+    marginVertical: 10,
+  },
+  datePill: {
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: radii.full,
+    borderWidth: 1,
+  },
+  datePillText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  scrollBottomBtn: {
+    position: 'absolute',
+    right: 16,
+    bottom: 14,
+    width: 40,
+    height: 40,
+    borderRadius: radii.full,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#3B211A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.16,
+    shadowRadius: 5,
+    elevation: 4,
+  },
+  scrollUnreadBadge: {
+    position: 'absolute',
+    top: -8,
+    minWidth: 20,
+    height: 20,
+    borderRadius: radii.full,
+    paddingHorizontal: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  scrollUnreadText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
   },
   messagesContent: {
     paddingVertical: spacing.md,

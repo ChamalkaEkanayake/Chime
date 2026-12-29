@@ -117,6 +117,14 @@ export interface Message {
   replyTo?: MessageReplyRef;
   reactions?: MessageReaction[];
   isDeletedForEveryone?: boolean;
+  isStarred?: boolean;
+  starredAt?: string;
+}
+
+export interface StarredMessageItem {
+  message: Message;
+  peer: User;
+  conversationId: string;
 }
 
 export interface Conversation {

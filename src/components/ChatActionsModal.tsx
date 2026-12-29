@@ -3,7 +3,14 @@ import React, { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Avatar } from '@/components/Avatar';
-import { radii, spacing } from '@/constants/theme';
+import {
+  getGlassTokens,
+  glassShadow,
+  glassWebBlur,
+  glassWebModalBackdropBlur,
+  radii,
+  spacing,
+} from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
 import type { ConversationPreview } from '@/types/chat';
 
@@ -24,7 +31,8 @@ export function ChatActionsModal({
   onToggleArchive,
   onDeleteChat,
 }: ChatActionsModalProps) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  const glass = getGlassTokens(isDark);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   if (!preview) return null;
@@ -43,21 +51,30 @@ export function ChatActionsModal({
     >
       <Pressable
         onPress={onClose}
-        style={[styles.backdrop, { backgroundColor: colors.overlay }]}
+        style={[
+          styles.backdrop,
+          glassWebModalBackdropBlur,
+          { backgroundColor: colors.overlay },
+        ]}
       >
         <Pressable
           onPress={() => {}}
           style={[
             styles.sheet,
+            glassShadow,
+            glassWebBlur,
             {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
+              backgroundColor: glass.modalBg,
+              borderColor: glass.cardBorder,
             },
           ]}
         >
           {/* Chat Peer Header */}
           <View
-            style={[styles.peerHeader, { borderBottomColor: colors.divider }]}
+            style={[
+              styles.peerHeader,
+              { borderBottomColor: glass.cardBorder },
+            ]}
           >
             <Avatar
               name={peer.displayName}
@@ -148,9 +165,9 @@ export function ChatActionsModal({
                   styles.optionRow,
                   {
                     backgroundColor: pressed
-                      ? colors.surfaceMuted
+                      ? glass.pillBg
                       : 'transparent',
-                    borderBottomColor: colors.divider,
+                    borderBottomColor: glass.cardBorder,
                   },
                 ]}
               >
@@ -173,9 +190,9 @@ export function ChatActionsModal({
                   styles.optionRow,
                   {
                     backgroundColor: pressed
-                      ? colors.surfaceMuted
+                      ? glass.pillBg
                       : 'transparent',
-                    borderBottomColor: colors.divider,
+                    borderBottomColor: glass.cardBorder,
                   },
                 ]}
               >
@@ -200,9 +217,9 @@ export function ChatActionsModal({
                   styles.optionRow,
                   {
                     backgroundColor: pressed
-                      ? colors.surfaceMuted
+                      ? glass.pillBg
                       : 'transparent',
-                    borderBottomColor: colors.divider,
+                    borderBottomColor: glass.cardBorder,
                   },
                 ]}
               >

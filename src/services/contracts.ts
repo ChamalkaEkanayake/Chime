@@ -9,6 +9,7 @@ import type {
   SendMessageOptions,
   SignInInput,
   SignUpInput,
+  StarredMessageItem,
   User,
 } from '@/types/chat';
 
@@ -49,6 +50,11 @@ export interface IChatService {
     userId: string,
     emoji: string
   ): Promise<Message[]>;
+  toggleStarMessage(
+    conversationId: string,
+    messageId: string
+  ): Promise<Message[]>;
+  listStarredMessages(currentUserId: string): Promise<StarredMessageItem[]>;
   deleteMessage(
     conversationId: string,
     messageId: string,

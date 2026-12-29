@@ -2,7 +2,15 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import React, { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { radii, spacing } from '@/constants/theme';
+import {
+  getGlassTokens,
+  glassShadow,
+  glassWebBlur,
+  glassWebModalBackdropBlur,
+  glassWebSubtleBlur,
+  radii,
+  spacing,
+} from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
 import { getMessagePreviewText } from '@/services/mockChatService';
 import type { DeleteMessageMode, Message } from '@/types/chat';
@@ -16,6 +24,7 @@ interface MessageActionsModalProps {
   onClose: () => void;
   onReact: (emoji: string) => void;
   onReply: () => void;
+  onToggleStar: () => void;
   onCopy: () => void;
   onDelete: (mode: DeleteMessageMode) => void;
 }
@@ -27,10 +36,12 @@ export function MessageActionsModal({
   onClose,
   onReact,
   onReply,
+  onToggleStar,
   onCopy,
   onDelete,
 }: MessageActionsModalProps) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  const glass = getGlassTokens(isDark);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   if (!message) return null;
@@ -62,15 +73,21 @@ export function MessageActionsModal({
     >
       <Pressable
         onPress={onClose}
-        style={[styles.backdrop, { backgroundColor: colors.overlay }]}
+        style={[
+          styles.backdrop,
+          glassWebModalBackdropBlur,
+          { backgroundColor: colors.overlay },
+        ]}
       >
         <Pressable
           onPress={() => {}}
           style={[
             styles.sheet,
+            glassShadow,
+            glassWebBlur,
             {
-              backgroundColor: colors.surface,
-              borderColor: colors.border,
+              backgroundColor: glass.modalBg,
+              borderColor: glass.cardBorder,
             },
           ]}
         >
@@ -138,9 +155,10 @@ export function MessageActionsModal({
                   onPress={() => handleConfirmDelete('for_me')}
                   style={({ pressed }) => [
                     styles.deleteChoiceBtn,
+                    glassWebSubtleBlur,
                     {
-                      backgroundColor: colors.surfaceMuted,
-                      borderColor: colors.border,
+                      backgroundColor: glass.pillBg,
+                      borderColor: glass.cardBorder,
                       borderWidth: 1,
                       opacity: pressed ? 0.8 : 1,
                     },
@@ -182,8 +200,9 @@ export function MessageActionsModal({
               <View
                 style={[
                   styles.previewBox,
+                  glassWebSubtleBlur,
                   {
-                    backgroundColor: colors.surfaceMuted,
+                    backgroundColor: glass.inputBg,
                     borderLeftColor: colors.primary,
                   },
                 ]}
@@ -204,9 +223,10 @@ export function MessageActionsModal({
                 <View
                   style={[
                     styles.emojiRow,
+                    glassWebSubtleBlur,
                     {
-                      backgroundColor: colors.surfaceElevated,
-                      borderColor: colors.border,
+                      backgroundColor: glass.elevatedBg,
+                      borderColor: glass.cardBorder,
                     },
                   ]}
                 >
@@ -222,8 +242,8 @@ export function MessageActionsModal({
                         style={({ pressed }) => [
                           styles.emojiBtn,
                           active && {
-                            backgroundColor: colors.primarySoft,
-                            borderColor: colors.primary,
+                            backgroundColor: glass.pillActiveBg,
+                            borderColor: glass.pillActiveBorder,
                             borderWidth: 1,
                           },
                           { opacity: pressed ? 0.7 : 1 },
@@ -248,9 +268,9 @@ export function MessageActionsModal({
                       styles.actionRow,
                       {
                         backgroundColor: pressed
-                          ? colors.surfaceMuted
+                          ? glass.pillBg
                           : 'transparent',
-                        borderBottomColor: colors.divider,
+                        borderBottomColor: glass.cardBorder,
                       },
                     ]}
                   >
@@ -265,6 +285,33 @@ export function MessageActionsModal({
                   </Pressable>
                 )}
 
+                {!isDeleted && (
+                  <Pressable
+                    onPress={() => {
+                      onToggleStar();
+                      onClose();
+                    }}
+                    style={({ pressed }) => [
+                      styles.actionRow,
+                      {
+                        backgroundColor: pressed
+                          ? glass.pillBg
+                          : 'transparent',
+                        borderBottomColor: glass.cardBorder,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={message.isStarred ? 'star' : 'star-outline'}
+                      size={20}
+                      color={message.isStarred ? colors.primary : colors.text}
+                    />
+                    <Text style={[styles.actionLabel, { color: colors.text }]}>
+                      {message.isStarred ? 'Unstar message' : 'Star message'}
+                    </Text>
+                  </Pressable>
+                )}
+
                 {canCopy && (
                   <Pressable
                     onPress={() => {
@@ -275,9 +322,9 @@ export function MessageActionsModal({
                       styles.actionRow,
                       {
                         backgroundColor: pressed
-                          ? colors.surfaceMuted
+                          ? glass.pillBg
                           : 'transparent',
-                        borderBottomColor: colors.divider,
+                        borderBottomColor: glass.cardBorder,
                       },
                     ]}
                   >

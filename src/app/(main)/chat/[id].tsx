@@ -4,14 +4,22 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ChatThread } from '@/components/ChatThread';
-import { radii, spacing } from '@/constants/theme';
+import { LiquidBackdrop } from '@/components/LiquidBackdrop';
+import {
+  getGlassTokens,
+  glassShadow,
+  glassWebBlur,
+  radii,
+  spacing,
+} from '@/constants/theme';
 import { useChat } from '@/context/ChatContext';
 import { useTheme } from '@/context/ThemeContext';
 
 export default function MobileChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
+  const glass = getGlassTokens(isDark);
   const { conversations } = useChat();
 
   const preview = conversations.find((c) => c.conversation.id === id);
@@ -29,7 +37,18 @@ export default function MobileChatScreen() {
       <SafeAreaView
         style={[styles.fallback, { backgroundColor: colors.background }]}
       >
-        <View style={styles.fallbackCard}>
+        <LiquidBackdrop />
+        <View
+          style={[
+            styles.fallbackCard,
+            glassShadow,
+            glassWebBlur,
+            {
+              backgroundColor: glass.cardBg,
+              borderColor: glass.cardBorder,
+            },
+          ]}
+        >
           <Text style={[styles.fallbackTitle, { color: colors.text }]}>
             Conversation not found
           </Text>
@@ -49,8 +68,9 @@ export default function MobileChatScreen() {
 
   return (
     <SafeAreaView
-      style={[styles.safe, { backgroundColor: colors.surface }]}
+      style={[styles.safe, { backgroundColor: colors.background }]}
     >
+      <LiquidBackdrop />
       <ChatThread
         key={preview.conversation.id}
         preview={preview}
@@ -74,6 +94,9 @@ const styles = StyleSheet.create({
   fallbackCard: {
     alignItems: 'center',
     gap: spacing.md,
+    padding: spacing.xl,
+    borderRadius: radii.xl,
+    borderWidth: 1,
   },
   fallbackTitle: {
     fontSize: 17,
