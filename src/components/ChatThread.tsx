@@ -32,7 +32,6 @@ import {
 import { ImageOverlayLayer } from '@/components/ImageOverlayLayer';
 import { MessageActionsModal } from '@/components/MessageActionsModal';
 import { MessageBubble } from '@/components/MessageBubble';
-import { ThemeToggle } from '@/components/ThemeToggle';
 import { radii, spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useChat } from '@/context/ChatContext';
@@ -359,8 +358,6 @@ export function ChatThread({
             </Text>
           </View>
         )}
-
-        {showBackButton && <ThemeToggle compact />}
       </View>
 
       {/* Messages List */}
@@ -368,6 +365,7 @@ export function ChatThread({
         ref={listRef}
         data={messages}
         keyExtractor={(item) => item.id}
+        showsVerticalScrollIndicator={false}
         renderItem={({ item }) => (
           <MessageBubble
             message={item}

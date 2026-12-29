@@ -212,6 +212,7 @@ export default function ChatsHomeScreen() {
           <FlatList
             data={filteredConversations}
             keyExtractor={(item) => item.conversation.id}
+            showsVerticalScrollIndicator={false}
             renderItem={({ item }) => (
               <ChatListItem
                 item={item}

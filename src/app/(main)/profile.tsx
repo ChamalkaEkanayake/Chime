@@ -164,7 +164,10 @@ export default function ProfileScreen() {
         <ThemeToggle compact />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.container}>
           {/* Profile Summary Card */}
           <View
