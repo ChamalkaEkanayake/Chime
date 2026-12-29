@@ -13,6 +13,7 @@ import type {
   Conversation,
   ConversationPreview,
   Message,
+  MessageReplyRef,
   User,
 } from '@/types/chat';
 
@@ -225,7 +226,8 @@ export class MockChatService implements IChatService {
   async sendMessage(
     conversationId: string,
     senderId: string,
-    text: string
+    text: string,
+    replyTo?: MessageReplyRef
   ): Promise<Message> {
     const trimmed = text.trim();
     if (!trimmed) {
@@ -242,6 +244,7 @@ export class MockChatService implements IChatService {
       text: trimmed,
       createdAt: new Date().toISOString(),
       status: 'delivered',
+      ...(replyTo ? { replyTo } : {}),
     };
 
     const existingMessages = store.messagesByConv[conversationId] ?? [];
@@ -266,6 +269,73 @@ export class MockChatService implements IChatService {
     });
 
     return newMessage;
+  }
+
+  async toggleReaction(
+    conversationId: string,
+    messageId: string,
+    userId: string,
+    emoji: string
+  ): Promise<Message[]> {
+    const ownerId = this.resolveOwner(conversationId);
+    const store = await loadStore(ownerId);
+    const existingMessages = store.messagesByConv[conversationId] ?? [];
+
+    const nextMessages = existingMessages.map((msg) => {
+      if (msg.id !== messageId) return msg;
+      const currentReactions = msg.reactions ?? [];
+      const alreadyReacted = currentReactions.some(
+        (r) => r.userId === userId && r.emoji === emoji
+      );
+      const nextReactions = alreadyReacted
+        ? currentReactions.filter(
+            (r) => !(r.userId === userId && r.emoji === emoji)
+          )
+        : [...currentReactions, { emoji, userId }];
+      return { ...msg, reactions: nextReactions };
+    });
+
+    await saveStore(ownerId, {
+      ...store,
+      messagesByConv: {
+        ...store.messagesByConv,
+        [conversationId]: nextMessages,
+      },
+    });
+
+    return nextMessages;
+  }
+
+  async deleteMessage(
+    conversationId: string,
+    messageId: string
+  ): Promise<Message[]> {
+    const ownerId = this.resolveOwner(conversationId);
+    const store = await loadStore(ownerId);
+    const existingMessages = store.messagesByConv[conversationId] ?? [];
+    const nextMessages = existingMessages.filter((msg) => msg.id !== messageId);
+    const newest = nextMessages[nextMessages.length - 1];
+
+    const updatedConversations = store.conversations.map((conv) =>
+      conv.id === conversationId
+        ? {
+            ...conv,
+            lastMessageText: newest?.text,
+            lastMessageAt: newest?.createdAt,
+            lastMessageSenderId: newest?.senderId,
+          }
+        : conv
+    );
+
+    await saveStore(ownerId, {
+      conversations: updatedConversations,
+      messagesByConv: {
+        ...store.messagesByConv,
+        [conversationId]: nextMessages,
+      },
+    });
+
+    return nextMessages;
   }
 
   async markConversationRead(conversationId: string): Promise<void> {

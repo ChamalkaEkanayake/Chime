@@ -270,7 +270,10 @@ export default function ChatsHomeScreen() {
             style={[styles.detailPane, { backgroundColor: colors.chatCanvas }]}
           >
             {activePreview ? (
-              <ChatThread preview={activePreview} />
+              <ChatThread
+                key={activePreview.conversation.id}
+                preview={activePreview}
+              />
             ) : (
               <View style={styles.welcomePane}>
                 <View
