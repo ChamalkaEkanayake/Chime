@@ -3,6 +3,7 @@ import type {
   BackupInfo,
   ConversationPreview,
   Message,
+  MessageReplyRef,
   PrivacySettings,
   ProfileUpdateInput,
   SignInInput,
@@ -39,8 +40,16 @@ export interface IChatService {
   sendMessage(
     conversationId: string,
     senderId: string,
-    text: string
+    text: string,
+    replyTo?: MessageReplyRef
   ): Promise<Message>;
+  toggleReaction(
+    conversationId: string,
+    messageId: string,
+    userId: string,
+    emoji: string
+  ): Promise<Message[]>;
+  deleteMessage(conversationId: string, messageId: string): Promise<Message[]>;
   markConversationRead(conversationId: string): Promise<void>;
   generateMockReply(
     conversationId: string,

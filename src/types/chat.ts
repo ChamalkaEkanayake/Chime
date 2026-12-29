@@ -2,6 +2,18 @@ export type MessageStatus = 'sending' | 'sent' | 'delivered' | 'read';
 
 export type BackupFrequency = 'off' | 'daily' | 'weekly' | 'monthly';
 
+export interface MessageReplyRef {
+  messageId: string;
+  senderId: string;
+  senderName: string;
+  text: string;
+}
+
+export interface MessageReaction {
+  emoji: string;
+  userId: string;
+}
+
 export interface PrivacySettings {
   showLastSeen: boolean;
   showOnlineStatus: boolean;
@@ -56,6 +68,8 @@ export interface Message {
   text: string;
   createdAt: string; // ISO timestamp
   status: MessageStatus;
+  replyTo?: MessageReplyRef;
+  reactions?: MessageReaction[];
 }
 
 export interface Conversation {

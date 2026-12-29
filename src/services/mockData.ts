@@ -149,6 +149,7 @@ export const buildSeedMessages = (
       text: 'Ow ow! Dan PC browser eken test karana gaman inne.',
       createdAt: minutesAgo(12),
       status: 'read',
+      reactions: [{ emoji: '❤️', userId: 'user-nethmi' }],
     },
     {
       id: 'msg-nethmi-3',

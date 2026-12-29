@@ -15,6 +15,7 @@ import type {
   BackupInfo,
   ConversationPreview,
   Message,
+  MessageReplyRef,
   User,
 } from '@/types/chat';
 
@@ -29,7 +30,17 @@ interface ChatContextValue {
   refreshConversations: () => Promise<void>;
   loadMessages: (conversationId: string) => Promise<void>;
   startChatWithUser: (peerId: string) => Promise<ConversationPreview>;
-  sendMessage: (conversationId: string, text: string) => Promise<void>;
+  sendMessage: (
+    conversationId: string,
+    text: string,
+    replyTo?: MessageReplyRef
+  ) => Promise<void>;
+  toggleReaction: (
+    conversationId: string,
+    messageId: string,
+    emoji: string
+  ) => Promise<void>;
+  deleteMessage: (conversationId: string, messageId: string) => Promise<void>;
   markConversationRead: (conversationId: string) => Promise<void>;
   refreshBackupInfo: () => Promise<void>;
   connectGoogleAccount: (googleEmail: string) => Promise<BackupInfo>;
@@ -173,12 +184,17 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   );
 
   const sendMessage = useCallback(
-    async (conversationId: string, text: string) => {
+    async (conversationId: string, text: string, replyTo?: MessageReplyRef) => {
       if (!user) return;
       const trimmed = text.trim();
       if (!trimmed) return;
 
-      const sent = await chatService.sendMessage(conversationId, user.id, trimmed);
+      const sent = await chatService.sendMessage(
+        conversationId,
+        user.id,
+        trimmed,
+        replyTo
+      );
 
       setMessagesByConversation((prev) => ({
         ...prev,
@@ -248,6 +264,45 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     [user, conversations]
   );
 
+  const toggleReaction = useCallback(
+    async (conversationId: string, messageId: string, emoji: string) => {
+      if (!user) return;
+      const updatedMessages = await chatService.toggleReaction(
+        conversationId,
+        messageId,
+        user.id,
+        emoji
+      );
+      setMessagesByConversation((prev) => ({
+        ...prev,
+        [conversationId]: updatedMessages,
+      }));
+    },
+    [user]
+  );
+
+  const deleteMessage = useCallback(
+    async (conversationId: string, messageId: string) => {
+      if (!user) return;
+      const updatedMessages = await chatService.deleteMessage(
+        conversationId,
+        messageId
+      );
+      setMessagesByConversation((prev) => ({
+        ...prev,
+        [conversationId]: updatedMessages,
+      }));
+
+      const [refreshedConvs, backup] = await Promise.all([
+        chatService.listConversations(user.id),
+        chatService.getBackupInfo(user.id),
+      ]);
+      setConversations(refreshedConvs);
+      setBackupInfo(backup);
+    },
+    [user]
+  );
+
   const refreshBackupInfo = useCallback(async () => {
     if (!user) return;
     const backup = await chatService.getBackupInfo(user.id);
@@ -314,6 +369,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       loadMessages,
       startChatWithUser,
       sendMessage,
+      toggleReaction,
+      deleteMessage,
       markConversationRead,
       refreshBackupInfo,
       connectGoogleAccount,
@@ -333,6 +390,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       loadMessages,
       startChatWithUser,
       sendMessage,
+      toggleReaction,
+      deleteMessage,
       markConversationRead,
       refreshBackupInfo,
       connectGoogleAccount,

@@ -52,6 +52,7 @@ export default function MobileChatScreen() {
       style={[styles.safe, { backgroundColor: colors.surface }]}
     >
       <ChatThread
+        key={preview.conversation.id}
         preview={preview}
         showBackButton
         onBack={handleBack}

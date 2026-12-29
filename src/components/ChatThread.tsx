@@ -1,6 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import * as Clipboard from 'expo-clipboard';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { type ComponentRef, useEffect, useRef, useState } from 'react';
 import {
   FlatList,
   KeyboardAvoidingView,
@@ -14,13 +15,18 @@ import {
 } from 'react-native';
 
 import { Avatar } from '@/components/Avatar';
+import { MessageActionsModal } from '@/components/MessageActionsModal';
 import { MessageBubble } from '@/components/MessageBubble';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { radii, spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useChat } from '@/context/ChatContext';
 import { useTheme } from '@/context/ThemeContext';
-import type { ConversationPreview, Message } from '@/types/chat';
+import type {
+  ConversationPreview,
+  Message,
+  MessageReplyRef,
+} from '@/types/chat';
 
 interface ChatThreadProps {
   preview: ConversationPreview;
@@ -41,10 +47,18 @@ export function ChatThread({
     loadMessages,
     markConversationRead,
     sendMessage,
+    toggleReaction,
+    deleteMessage,
   } = useChat();
 
   const [draft, setDraft] = useState('');
+  const [replyingTo, setReplyingTo] = useState<MessageReplyRef | null>(null);
+  const [actionMessage, setActionMessage] = useState<Message | null>(null);
+  const [copiedNotice, setCopiedNotice] = useState(false);
+
   const listRef = useRef<FlatList<Message>>(null);
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const conversationId = preview.conversation.id;
   const messages = messagesByConversation[conversationId] ?? [];
@@ -64,11 +78,52 @@ export function ChatThread({
     }
   }, [messages.length, isTyping]);
 
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  const resolveSenderName = (senderId: string) =>
+    senderId === user?.id ? 'You' : preview.peer.displayName;
+
   const handleSend = async () => {
     const textToSend = draft.trim();
     if (!textToSend) return;
+    const replyRef = replyingTo ?? undefined;
     setDraft('');
-    await sendMessage(conversationId, textToSend);
+    setReplyingTo(null);
+    await sendMessage(conversationId, textToSend, replyRef);
+  };
+
+  const handleReply = (message: Message) => {
+    setReplyingTo({
+      messageId: message.id,
+      senderId: message.senderId,
+      senderName: resolveSenderName(message.senderId),
+      text: message.text,
+    });
+    inputRef.current?.focus();
+  };
+
+  const handleReact = (message: Message, emoji: string) => {
+    void toggleReaction(conversationId, message.id, emoji);
+  };
+
+  const handleCopy = async (message: Message) => {
+    await Clipboard.setStringAsync(message.text);
+    setCopiedNotice(true);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => {
+      setCopiedNotice(false);
+    }, 1600);
+  };
+
+  const handleDelete = (message: Message) => {
+    if (replyingTo?.messageId === message.id) {
+      setReplyingTo(null);
+    }
+    void deleteMessage(conversationId, message.id);
   };
 
   const handleWebKeyPress = (e: TextInputKeyPressEvent) => {
@@ -78,7 +133,7 @@ export function ChatThread({
     };
     if (nativeEvent.key === 'Enter' && !nativeEvent.shiftKey) {
       e.preventDefault();
-      handleSend();
+      void handleSend();
     }
   };
 
@@ -142,6 +197,23 @@ export function ChatThread({
           </View>
         </View>
 
+        {copiedNotice && (
+          <View
+            style={[
+              styles.copiedPill,
+              {
+                backgroundColor: colors.primarySoft,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <Ionicons name="checkmark" size={14} color={colors.primary} />
+            <Text style={[styles.copiedText, { color: colors.primary }]}>
+              Copied
+            </Text>
+          </View>
+        )}
+
         {showBackButton && <ThemeToggle compact />}
       </View>
 
@@ -154,7 +226,15 @@ export function ChatThread({
           <MessageBubble
             message={item}
             isMine={item.senderId === user?.id}
+            senderLabel={
+              item.senderId === user?.id
+                ? 'You'
+                : preview.peer.displayName.split(' ')[0]
+            }
+            currentUserId={user?.id ?? ''}
             readReceiptsEnabled={user?.privacy?.readReceipts ?? true}
+            onReact={handleReact}
+            onOpenActions={setActionMessage}
           />
         )}
         contentContainerStyle={styles.messagesContent}
@@ -207,6 +287,44 @@ export function ChatThread({
         }
       />
 
+      {/* Reply / Quote Banner */}
+      {replyingTo && (
+        <View
+          style={[
+            styles.replyBar,
+            {
+              backgroundColor: colors.surface,
+              borderTopColor: colors.border,
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.replyAccent,
+              { backgroundColor: colors.primary },
+            ]}
+          />
+          <View style={styles.replyBody}>
+            <Text style={[styles.replyTitle, { color: colors.primary }]}>
+              Replying to {replyingTo.senderName}
+            </Text>
+            <Text
+              numberOfLines={1}
+              style={[styles.replySnippet, { color: colors.textSecondary }]}
+            >
+              {replyingTo.text}
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => setReplyingTo(null)}
+            hitSlop={10}
+            style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+          >
+            <Ionicons name="close" size={18} color={colors.textSecondary} />
+          </Pressable>
+        </View>
+      )}
+
       {/* Composer */}
       <View
         style={[
@@ -227,6 +345,7 @@ export function ChatThread({
           ]}
         >
           <TextInput
+            ref={inputRef}
             value={draft}
             onChangeText={setDraft}
             onKeyPress={handleWebKeyPress}
@@ -239,7 +358,7 @@ export function ChatThread({
         </View>
 
         <Pressable
-          onPress={handleSend}
+          onPress={() => void handleSend()}
           disabled={!draft.trim()}
           accessibilityRole="button"
           accessibilityLabel="Send message"
@@ -258,6 +377,28 @@ export function ChatThread({
           </LinearGradient>
         </Pressable>
       </View>
+
+      {/* Mobile Long-Press / More Actions Modal */}
+      <MessageActionsModal
+        message={actionMessage}
+        currentUserId={user?.id ?? ''}
+        senderName={
+          actionMessage ? resolveSenderName(actionMessage.senderId) : ''
+        }
+        onClose={() => setActionMessage(null)}
+        onReact={(emoji) => {
+          if (actionMessage) handleReact(actionMessage, emoji);
+        }}
+        onReply={() => {
+          if (actionMessage) handleReply(actionMessage);
+        }}
+        onCopy={() => {
+          if (actionMessage) void handleCopy(actionMessage);
+        }}
+        onDelete={() => {
+          if (actionMessage) handleDelete(actionMessage);
+        }}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -295,6 +436,19 @@ const styles = StyleSheet.create({
   peerStatus: {
     fontSize: 12,
     fontWeight: '500',
+  },
+  copiedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.full,
+    borderWidth: 1,
+  },
+  copiedText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   messagesContent: {
     paddingVertical: spacing.md,
@@ -339,6 +493,30 @@ const styles = StyleSheet.create({
   typingDots: {
     fontSize: 12,
     fontWeight: '600',
+  },
+  replyBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    gap: spacing.md,
+  },
+  replyAccent: {
+    width: 3,
+    height: 32,
+    borderRadius: radii.full,
+  },
+  replyBody: {
+    flex: 1,
+    gap: 2,
+  },
+  replyTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  replySnippet: {
+    fontSize: 13,
   },
   composerWrap: {
     flexDirection: 'row',
