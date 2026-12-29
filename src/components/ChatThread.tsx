@@ -75,12 +75,14 @@ export function ChatThread({
   const {
     messagesByConversation,
     typingConversationIds,
+    blockedUserIds,
     loadMessages,
     markConversationRead,
     sendMessage,
     toggleReaction,
     deleteMessage,
     markViewOnceOpened,
+    unblockUser,
   } = useChat();
 
   const [draft, setDraft] = useState('');
@@ -102,6 +104,7 @@ export function ChatThread({
   const conversationId = preview.conversation.id;
   const messages = messagesByConversation[conversationId] ?? [];
   const isTyping = Boolean(typingConversationIds[conversationId]);
+  const isBlocked = blockedUserIds.includes(preview.peer.id);
 
   useEffect(() => {
     loadMessages(conversationId);
@@ -324,12 +327,21 @@ export function ChatThread({
             isOnline={preview.peer.isOnline}
           />
           <View style={styles.peerInfo}>
-            <Text
-              numberOfLines={1}
-              style={[styles.peerName, { color: colors.text }]}
-            >
-              {preview.peer.displayName}
-            </Text>
+            <View style={styles.peerNameRow}>
+              <Text
+                numberOfLines={1}
+                style={[styles.peerName, { color: colors.text }]}
+              >
+                {preview.peer.displayName}
+              </Text>
+              {preview.conversation.isMuted && (
+                <Ionicons
+                  name="volume-mute"
+                  size={15}
+                  color={colors.textMuted}
+                />
+              )}
+            </View>
             <Text
               numberOfLines={1}
               style={[
@@ -468,8 +480,37 @@ export function ChatThread({
         </View>
       )}
 
-      {/* Composer / Voice Recorder */}
-      {isRecordingVoice ? (
+      {/* Composer / Voice Recorder / Blocked Banner */}
+      {isBlocked ? (
+        <View
+          style={[
+            styles.blockedBar,
+            {
+              backgroundColor: colors.surface,
+              borderTopColor: colors.border,
+            },
+          ]}
+        >
+          <Text style={[styles.blockedText, { color: colors.textSecondary }]}>
+            You blocked @{preview.peer.username}. Unblock to message.
+          </Text>
+          <Pressable
+            onPress={() => void unblockUser(preview.peer.id)}
+            style={({ pressed }) => [
+              styles.unblockBtn,
+              {
+                backgroundColor: colors.primarySoft,
+                borderColor: colors.primary,
+                opacity: pressed ? 0.78 : 1,
+              },
+            ]}
+          >
+            <Text style={[styles.unblockBtnText, { color: colors.primary }]}>
+              Unblock
+            </Text>
+          </Pressable>
+        </View>
+      ) : isRecordingVoice ? (
         <View
           style={[
             styles.composerWrap,
@@ -757,9 +798,15 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
+  peerNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   peerName: {
     fontSize: 16,
     fontWeight: '700',
+    flexShrink: 1,
   },
   peerStatus: {
     fontSize: 12,
@@ -920,6 +967,30 @@ const styles = StyleSheet.create({
     borderRadius: radii.full,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  blockedBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderTopWidth: 1,
+  },
+  blockedText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  unblockBtn: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: 7,
+    borderRadius: radii.full,
+    borderWidth: 1,
+  },
+  unblockBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   lightboxBackdrop: {
     flex: 1,

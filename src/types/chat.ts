@@ -126,6 +126,10 @@ export interface Conversation {
   lastMessageAt?: string;
   lastMessageSenderId?: string;
   unreadCount: number;
+  isPinned?: boolean;
+  pinnedAt?: string;
+  isMuted?: boolean;
+  isArchived?: boolean;
 }
 
 export interface ConversationPreview {

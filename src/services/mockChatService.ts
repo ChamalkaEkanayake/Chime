@@ -42,6 +42,7 @@ const conversationsKey = (userId: string) => `chime.mock.conversations.${userId}
 const messagesKey = (userId: string) => `chime.mock.messages.${userId}.v1`;
 const googleBackupKey = (userId: string) =>
   `chime.mock.google_backup.${userId}.v1`;
+const blockedUsersKey = (userId: string) => `chime.mock.blocked.${userId}.v1`;
 
 interface ChatStore {
   conversations: Conversation[];
@@ -136,6 +137,10 @@ function getPeerId(conversation: Conversation, currentUserId: string): string {
 
 function sortPreviews(previews: ConversationPreview[]): ConversationPreview[] {
   return [...previews].sort((a, b) => {
+    const pinA = a.conversation.isPinned ? 1 : 0;
+    const pinB = b.conversation.isPinned ? 1 : 0;
+    if (pinA !== pinB) return pinB - pinA;
+
     const timeA = a.conversation.lastMessageAt
       ? new Date(a.conversation.lastMessageAt).getTime()
       : 0;
@@ -144,6 +149,21 @@ function sortPreviews(previews: ConversationPreview[]): ConversationPreview[] {
       : 0;
     return timeB - timeA;
   });
+}
+
+function buildPreviews(
+  store: ChatStore,
+  currentUserId: string
+): ConversationPreview[] {
+  const previews: ConversationPreview[] = [];
+  for (const conversation of store.conversations) {
+    const peerId = getPeerId(conversation, currentUserId);
+    const peer = SEED_DIRECTORY_USERS.find((u) => u.id === peerId);
+    if (peer) {
+      previews.push({ conversation, peer });
+    }
+  }
+  return sortPreviews(previews);
 }
 
 function summarizeBackup(
@@ -188,17 +208,7 @@ export class MockChatService implements IChatService {
   async listConversations(currentUserId: string): Promise<ConversationPreview[]> {
     this.activeOwnerId = currentUserId;
     const store = await loadStore(currentUserId);
-    const previews: ConversationPreview[] = [];
-
-    for (const conversation of store.conversations) {
-      const peerId = getPeerId(conversation, currentUserId);
-      const peer = SEED_DIRECTORY_USERS.find((u) => u.id === peerId);
-      if (peer) {
-        previews.push({ conversation, peer });
-      }
-    }
-
-    return sortPreviews(previews);
+    return buildPreviews(store, currentUserId);
   }
 
   async getOrCreateConversation(
@@ -465,12 +475,128 @@ export class MockChatService implements IChatService {
     }
   }
 
+  private async updateConversationFlag(
+    currentUserId: string,
+    conversationId: string,
+    updater: (conv: Conversation) => Conversation
+  ): Promise<ConversationPreview[]> {
+    this.activeOwnerId = currentUserId;
+    const store = await loadStore(currentUserId);
+    const nextStore: ChatStore = {
+      ...store,
+      conversations: store.conversations.map((conv) =>
+        conv.id === conversationId ? updater(conv) : conv
+      ),
+    };
+    await saveStore(currentUserId, nextStore);
+    return buildPreviews(nextStore, currentUserId);
+  }
+
+  async togglePinConversation(
+    currentUserId: string,
+    conversationId: string
+  ): Promise<ConversationPreview[]> {
+    return this.updateConversationFlag(
+      currentUserId,
+      conversationId,
+      (conv) => {
+        const nextPinned = !conv.isPinned;
+        return {
+          ...conv,
+          isPinned: nextPinned,
+          pinnedAt: nextPinned ? new Date().toISOString() : undefined,
+        };
+      }
+    );
+  }
+
+  async toggleMuteConversation(
+    currentUserId: string,
+    conversationId: string
+  ): Promise<ConversationPreview[]> {
+    return this.updateConversationFlag(
+      currentUserId,
+      conversationId,
+      (conv) => ({
+        ...conv,
+        isMuted: !conv.isMuted,
+      })
+    );
+  }
+
+  async toggleArchiveConversation(
+    currentUserId: string,
+    conversationId: string
+  ): Promise<ConversationPreview[]> {
+    return this.updateConversationFlag(
+      currentUserId,
+      conversationId,
+      (conv) => ({
+        ...conv,
+        isArchived: !conv.isArchived,
+        isPinned: !conv.isArchived ? false : conv.isPinned,
+      })
+    );
+  }
+
+  async deleteConversation(
+    currentUserId: string,
+    conversationId: string
+  ): Promise<ConversationPreview[]> {
+    this.activeOwnerId = currentUserId;
+    const store = await loadStore(currentUserId);
+    const remainingMessages = { ...store.messagesByConv };
+    delete remainingMessages[conversationId];
+    const nextStore: ChatStore = {
+      conversations: store.conversations.filter((c) => c.id !== conversationId),
+      messagesByConv: remainingMessages,
+    };
+    await saveStore(currentUserId, nextStore);
+    return buildPreviews(nextStore, currentUserId);
+  }
+
+  async listBlockedUserIds(currentUserId: string): Promise<string[]> {
+    try {
+      const raw = await AsyncStorage.getItem(blockedUsersKey(currentUserId));
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as string[];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  async blockUser(currentUserId: string, peerId: string): Promise<string[]> {
+    const current = await this.listBlockedUserIds(currentUserId);
+    if (current.includes(peerId)) return current;
+    const next = [...current, peerId];
+    await AsyncStorage.setItem(
+      blockedUsersKey(currentUserId),
+      JSON.stringify(next)
+    );
+    return next;
+  }
+
+  async unblockUser(currentUserId: string, peerId: string): Promise<string[]> {
+    const current = await this.listBlockedUserIds(currentUserId);
+    const next = current.filter((id) => id !== peerId);
+    await AsyncStorage.setItem(
+      blockedUsersKey(currentUserId),
+      JSON.stringify(next)
+    );
+    return next;
+  }
+
   async generateMockReply(
     conversationId: string,
     peerId: string,
     userPrompt: string
   ): Promise<Message | null> {
     const ownerId = this.resolveOwner(conversationId);
+    const blocked = await this.listBlockedUserIds(ownerId);
+    if (blocked.includes(peerId)) {
+      return null;
+    }
     const store = await loadStore(ownerId);
     const existingMessages = store.messagesByConv[conversationId] ?? [];
 

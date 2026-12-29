@@ -15,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/Avatar';
+import { BlockUserModal } from '@/components/BlockUserModal';
 import { EditProfileModal } from '@/components/EditProfileModal';
 import { GoogleAccountModal } from '@/components/GoogleAccountModal';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -52,14 +53,19 @@ export default function ProfileScreen() {
   const {
     backupInfo,
     isBackingUp,
+    directoryUsers,
+    blockedUserIds,
     connectGoogleAccount,
     disconnectGoogleAccount,
     updateBackupSettings,
     runChatBackup,
+    blockUser,
+    unblockUser,
   } = useChat();
 
   const [editOpen, setEditOpen] = useState(false);
   const [googleModalOpen, setGoogleModalOpen] = useState(false);
+  const [blockModalOpen, setBlockModalOpen] = useState(false);
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
   const [prefs, setPrefs] = useState<AppPreferences>(DEFAULT_APP_PREFS);
 
@@ -280,6 +286,124 @@ export default function ProfileScreen() {
                 value={privacy.readReceipts}
                 onValueChange={(v) => void handleTogglePrivacy('readReceipts', v)}
               />
+              <Divider />
+
+              {/* Blocked Users Header + List */}
+              <View style={styles.blockedHeaderRow}>
+                <View style={styles.rowLeft}>
+                  <View
+                    style={[
+                      styles.rowIconWrap,
+                      { backgroundColor: colors.dangerSoft },
+                    ]}
+                  >
+                    <Ionicons
+                      name="ban-outline"
+                      size={18}
+                      color={colors.danger}
+                    />
+                  </View>
+                  <View style={styles.rowText}>
+                    <Text style={[styles.rowTitle, { color: colors.text }]}>
+                      Blocked Users
+                    </Text>
+                    <Text
+                      style={[
+                        styles.rowDescription,
+                        { color: colors.textSecondary },
+                      ]}
+                    >
+                      {blockedUserIds.length === 0
+                        ? 'No blocked contacts'
+                        : `${blockedUserIds.length} blocked ${blockedUserIds.length === 1 ? 'contact' : 'contacts'}`}
+                    </Text>
+                  </View>
+                </View>
+
+                <Pressable
+                  onPress={() => setBlockModalOpen(true)}
+                  style={({ pressed }) => [
+                    styles.blockAddBtn,
+                    {
+                      backgroundColor: colors.primarySoft,
+                      borderColor: colors.border,
+                      opacity: pressed ? 0.78 : 1,
+                    },
+                  ]}
+                >
+                  <Ionicons name="add" size={15} color={colors.primary} />
+                  <Text style={[styles.blockAddText, { color: colors.primary }]}>
+                    Block
+                  </Text>
+                </Pressable>
+              </View>
+
+              {blockedUserIds.length > 0 && (
+                <View
+                  style={[
+                    styles.blockedListWrap,
+                    { borderTopColor: colors.divider },
+                  ]}
+                >
+                  {directoryUsers
+                    .filter((u) => blockedUserIds.includes(u.id))
+                    .map((blocked) => (
+                      <View
+                        key={blocked.id}
+                        style={[
+                          styles.blockedUserRow,
+                          { borderBottomColor: colors.divider },
+                        ]}
+                      >
+                        <Avatar
+                          name={blocked.displayName}
+                          color={blocked.avatarColor}
+                          size={36}
+                        />
+                        <View style={styles.blockedUserMeta}>
+                          <Text
+                            numberOfLines={1}
+                            style={[
+                              styles.blockedUserName,
+                              { color: colors.text },
+                            ]}
+                          >
+                            {blocked.displayName}
+                          </Text>
+                          <Text
+                            numberOfLines={1}
+                            style={[
+                              styles.blockedUserHandle,
+                              { color: colors.textSecondary },
+                            ]}
+                          >
+                            @{blocked.username}
+                          </Text>
+                        </View>
+                        <Pressable
+                          onPress={() => void unblockUser(blocked.id)}
+                          style={({ pressed }) => [
+                            styles.unblockChip,
+                            {
+                              backgroundColor: colors.surfaceMuted,
+                              borderColor: colors.border,
+                              opacity: pressed ? 0.75 : 1,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.unblockChipText,
+                              { color: colors.primary },
+                            ]}
+                          >
+                            Unblock
+                          </Text>
+                        </Pressable>
+                      </View>
+                    ))}
+                </View>
+              )}
             </View>
           </View>
 
@@ -731,6 +855,16 @@ export default function ProfileScreen() {
           setBackupNotice('Disconnected Google account.');
         }}
       />
+
+      <BlockUserModal
+        visible={blockModalOpen}
+        users={directoryUsers}
+        blockedUserIds={blockedUserIds}
+        onClose={() => setBlockModalOpen(false)}
+        onBlockUser={(peerId) => {
+          void blockUser(peerId);
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -1101,6 +1235,59 @@ const styles = StyleSheet.create({
   },
   signOutText: {
     fontSize: 15,
+    fontWeight: '700',
+  },
+  blockedHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 14,
+    gap: spacing.md,
+  },
+  blockAddBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: radii.full,
+    borderWidth: 1,
+  },
+  blockAddText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  blockedListWrap: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  blockedUserRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  blockedUserMeta: {
+    flex: 1,
+    gap: 1,
+  },
+  blockedUserName: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  blockedUserHandle: {
+    fontSize: 12,
+  },
+  unblockChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: radii.full,
+    borderWidth: 1,
+  },
+  unblockChipText: {
+    fontSize: 12,
     fontWeight: '700',
   },
 });

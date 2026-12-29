@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BrandLogo } from '@/components/BrandLogo';
+import { ChatActionsModal } from '@/components/ChatActionsModal';
 import { ChatListItem } from '@/components/ChatListItem';
 import { ChatThread } from '@/components/ChatThread';
 import { NewChatModal } from '@/components/NewChatModal';
@@ -38,24 +39,44 @@ export default function ChatsHomeScreen() {
     directoryUsers,
     typingConversationIds,
     startChatWithUser,
+    togglePinConversation,
+    toggleMuteConversation,
+    toggleArchiveConversation,
+    deleteConversation,
   } = useChat();
 
   const [searchQuery, setSearchQuery] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
   const [activeConversationId, setActiveConversationId] = useState<
     string | null
   >(null);
+  const [menuPreview, setMenuPreview] = useState<ConversationPreview | null>(
+    null
+  );
   const [newChatOpen, setNewChatOpen] = useState(false);
+
+  const archivedCount = useMemo(
+    () => conversations.filter((c) => Boolean(c.conversation.isArchived)).length,
+    [conversations]
+  );
+
+  const isShowingArchived = showArchived && archivedCount > 0;
 
   const filteredConversations = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return conversations;
-    return conversations.filter(
+    const scoped = conversations.filter(({ conversation }) =>
+      isShowingArchived
+        ? Boolean(conversation.isArchived)
+        : !conversation.isArchived
+    );
+    if (!q) return scoped;
+    return scoped.filter(
       ({ peer, conversation }) =>
         peer.displayName.toLowerCase().includes(q) ||
         peer.username.toLowerCase().includes(q) ||
         (conversation.lastMessageText ?? '').toLowerCase().includes(q)
     );
-  }, [conversations, searchQuery]);
+  }, [conversations, searchQuery, isShowingArchived]);
 
   const activePreview = useMemo<ConversationPreview | null>(() => {
     if (!activeConversationId) return null;
@@ -208,6 +229,41 @@ export default function ChatsHomeScreen() {
             </View>
           </View>
 
+          {/* Archived Chats Toggle */}
+          {(archivedCount > 0 || isShowingArchived) && (
+            <Pressable
+              onPress={() => setShowArchived((prev) => !prev)}
+              style={({ pressed }) => [
+                styles.archivedBar,
+                {
+                  backgroundColor: isShowingArchived
+                    ? colors.primarySoft
+                    : colors.surface,
+                  borderBottomColor: colors.divider,
+                  opacity: pressed ? 0.78 : 1,
+                },
+              ]}
+            >
+              <View style={styles.archivedLeft}>
+                <Ionicons
+                  name={
+                    isShowingArchived ? 'arrow-back' : 'archive-outline'
+                  }
+                  size={18}
+                  color={colors.primary}
+                />
+                <Text style={[styles.archivedTitle, { color: colors.text }]}>
+                  {isShowingArchived ? 'Back to Chats' : 'Archived Chats'}
+                </Text>
+              </View>
+              {!isShowingArchived && (
+                <Text style={[styles.archivedCount, { color: colors.primary }]}>
+                  {archivedCount}
+                </Text>
+              )}
+            </Pressable>
+          )}
+
           {/* Conversations List */}
           <FlatList
             data={filteredConversations}
@@ -222,6 +278,7 @@ export default function ChatsHomeScreen() {
                 }
                 isTyping={Boolean(typingConversationIds[item.conversation.id])}
                 onPress={() => openConversation(item)}
+                onLongPress={() => setMenuPreview(item)}
               />
             )}
             contentContainerStyle={
@@ -333,6 +390,40 @@ export default function ChatsHomeScreen() {
         onClose={() => setNewChatOpen(false)}
         onSelectUser={handleSelectNewChatUser}
       />
+
+      <ChatActionsModal
+        key={`chat-menu-${menuPreview?.conversation.id ?? 'closed'}`}
+        preview={menuPreview}
+        onClose={() => setMenuPreview(null)}
+        onTogglePin={() => {
+          if (menuPreview) {
+            void togglePinConversation(menuPreview.conversation.id);
+          }
+        }}
+        onToggleMute={() => {
+          if (menuPreview) {
+            void toggleMuteConversation(menuPreview.conversation.id);
+          }
+        }}
+        onToggleArchive={() => {
+          if (menuPreview) {
+            const targetId = menuPreview.conversation.id;
+            if (activeConversationId === targetId && !isShowingArchived) {
+              setActiveConversationId(null);
+            }
+            void toggleArchiveConversation(targetId);
+          }
+        }}
+        onDeleteChat={() => {
+          if (menuPreview) {
+            const targetId = menuPreview.conversation.id;
+            if (activeConversationId === targetId) {
+              setActiveConversationId(null);
+            }
+            void deleteConversation(targetId);
+          }
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -398,6 +489,27 @@ const styles = StyleSheet.create({
   searchWrap: {
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
+  },
+  archivedBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 11,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  archivedLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  archivedTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  archivedCount: {
+    fontSize: 13,
+    fontWeight: '800',
   },
   searchBar: {
     flexDirection: 'row',
