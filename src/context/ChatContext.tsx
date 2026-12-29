@@ -45,6 +45,10 @@ interface ChatContextValue {
     messageId: string,
     mode: DeleteMessageMode
   ) => Promise<void>;
+  markViewOnceOpened: (
+    conversationId: string,
+    messageId: string
+  ) => Promise<void>;
   markConversationRead: (conversationId: string) => Promise<void>;
   refreshBackupInfo: () => Promise<void>;
   connectGoogleAccount: (googleEmail: string) => Promise<BackupInfo>;
@@ -238,9 +242,13 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
 
       const replyPrompt = options.voiceNote
         ? '__voice__'
-        : options.imageUri && !trimmed
-          ? '__image__'
-          : trimmed;
+        : options.isViewOnce
+          ? '__view_once__'
+          : options.imageUri && options.isHD && !trimmed
+            ? '__image_hd__'
+            : options.imageUri && !trimmed
+              ? '__image__'
+              : trimmed;
 
       const typingTimer = setTimeout(() => {
         setTypingConversationIds((prev) => ({ ...prev, [conversationId]: true }));
@@ -318,6 +326,23 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     [user]
   );
 
+  const markViewOnceOpened = useCallback(
+    async (conversationId: string, messageId: string) => {
+      if (!user) return;
+      const updatedMessages = await chatService.markViewOnceOpened(
+        conversationId,
+        messageId
+      );
+      setMessagesByConversation((prev) => ({
+        ...prev,
+        [conversationId]: updatedMessages,
+      }));
+      const refreshedConvs = await chatService.listConversations(user.id);
+      setConversations(refreshedConvs);
+    },
+    [user]
+  );
+
   const refreshBackupInfo = useCallback(async () => {
     if (!user) return;
     const backup = await chatService.getBackupInfo(user.id);
@@ -386,6 +411,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       sendMessage,
       toggleReaction,
       deleteMessage,
+      markViewOnceOpened,
       markConversationRead,
       refreshBackupInfo,
       connectGoogleAccount,
@@ -407,6 +433,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       sendMessage,
       toggleReaction,
       deleteMessage,
+      markViewOnceOpened,
       markConversationRead,
       refreshBackupInfo,
       connectGoogleAccount,

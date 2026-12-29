@@ -24,6 +24,12 @@ import {
 } from 'react-native';
 
 import { Avatar } from '@/components/Avatar';
+import {
+  ImageEditorModal,
+  type EditedPhotoPayload,
+  type SelectedPhotoDraft,
+} from '@/components/ImageEditorModal';
+import { ImageOverlayLayer } from '@/components/ImageOverlayLayer';
 import { MessageActionsModal } from '@/components/MessageActionsModal';
 import { MessageBubble } from '@/components/MessageBubble';
 import { ThemeToggle } from '@/components/ThemeToggle';
@@ -75,13 +81,15 @@ export function ChatThread({
     sendMessage,
     toggleReaction,
     deleteMessage,
+    markViewOnceOpened,
   } = useChat();
 
   const [draft, setDraft] = useState('');
-  const [pendingImageUri, setPendingImageUri] = useState<string | null>(null);
+  const [photoDraft, setPhotoDraft] = useState<SelectedPhotoDraft | null>(null);
   const [replyingTo, setReplyingTo] = useState<MessageReplyRef | null>(null);
   const [actionMessage, setActionMessage] = useState<Message | null>(null);
-  const [lightboxImageUri, setLightboxImageUri] = useState<string | null>(null);
+  const [lightboxMessage, setLightboxMessage] = useState<Message | null>(null);
+  const [lightboxSize, setLightboxSize] = useState({ width: 320, height: 320 });
   const [copiedNotice, setCopiedNotice] = useState(false);
 
   const [isRecordingVoice, setIsRecordingVoice] = useState(false);
@@ -135,21 +143,18 @@ export function ChatThread({
   const resolveSenderName = (senderId: string) =>
     senderId === user?.id ? 'You' : preview.peer.displayName;
 
-  const canSendTextOrImage = Boolean(draft.trim() || pendingImageUri);
+  const canSendText = Boolean(draft.trim());
 
-  const handleSend = async () => {
+  const handleSendText = async () => {
     const textToSend = draft.trim();
-    const imageToSend = pendingImageUri ?? undefined;
-    if (!textToSend && !imageToSend) return;
+    if (!textToSend) return;
 
     const replyRef = replyingTo ?? undefined;
     setDraft('');
-    setPendingImageUri(null);
     setReplyingTo(null);
 
     await sendMessage(conversationId, {
       text: textToSend,
-      imageUri: imageToSend,
       replyTo: replyRef,
     });
   };
@@ -169,13 +174,39 @@ export function ChatThread({
 
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
-      allowsEditing: true,
-      quality: 0.85,
+      allowsEditing: false,
+      quality: 1,
     });
 
-    if (!result.canceled && result.assets[0]?.uri) {
-      setPendingImageUri(result.assets[0].uri);
-      inputRef.current?.focus();
+    const asset = result.assets?.[0];
+    if (!result.canceled && asset?.uri) {
+      setPhotoDraft({
+        uri: asset.uri,
+        width: asset.width || 1200,
+        height: asset.height || 900,
+      });
+    }
+  };
+
+  const handleSendEditedPhoto = async (payload: EditedPhotoPayload) => {
+    const replyRef = replyingTo ?? undefined;
+    setReplyingTo(null);
+
+    await sendMessage(conversationId, {
+      text: payload.caption,
+      imageUri: payload.imageUri,
+      imageEdits: payload.imageEdits,
+      isHD: payload.isHD,
+      isViewOnce: payload.isViewOnce,
+      replyTo: replyRef,
+    });
+  };
+
+  const handleCloseLightbox = () => {
+    const current = lightboxMessage;
+    setLightboxMessage(null);
+    if (current?.isViewOnce && !current.viewOnceOpened) {
+      void markViewOnceOpened(conversationId, current.id);
     }
   };
 
@@ -248,7 +279,7 @@ export function ChatThread({
     };
     if (nativeEvent.key === 'Enter' && !nativeEvent.shiftKey) {
       e.preventDefault();
-      void handleSend();
+      void handleSendText();
     }
   };
 
@@ -350,7 +381,7 @@ export function ChatThread({
             readReceiptsEnabled={user?.privacy?.readReceipts ?? true}
             onReact={handleReact}
             onOpenActions={setActionMessage}
-            onOpenImage={setLightboxImageUri}
+            onOpenImage={setLightboxMessage}
           />
         )}
         contentContainerStyle={styles.messagesContent}
@@ -435,44 +466,6 @@ export function ChatThread({
             style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
           >
             <Ionicons name="close" size={18} color={colors.textSecondary} />
-          </Pressable>
-        </View>
-      )}
-
-      {/* Pending Image Draft Preview */}
-      {pendingImageUri && (
-        <View
-          style={[
-            styles.imageDraftBar,
-            {
-              backgroundColor: colors.surface,
-              borderTopColor: colors.border,
-            },
-          ]}
-        >
-          <Image
-            source={{ uri: pendingImageUri }}
-            resizeMode="cover"
-            style={styles.draftThumb}
-          />
-          <View style={styles.draftInfo}>
-            <Text style={[styles.draftTitle, { color: colors.text }]}>
-              Photo attached
-            </Text>
-            <Text style={[styles.draftSub, { color: colors.textSecondary }]}>
-              Add an optional caption below or tap send
-            </Text>
-          </View>
-          <Pressable
-            onPress={() => setPendingImageUri(null)}
-            hitSlop={10}
-            style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
-          >
-            <Ionicons
-              name="close-circle"
-              size={22}
-              color={colors.textSecondary}
-            />
           </Pressable>
         </View>
       )}
@@ -594,11 +587,7 @@ export function ChatThread({
               value={draft}
               onChangeText={setDraft}
               onKeyPress={handleWebKeyPress}
-              placeholder={
-                pendingImageUri
-                  ? 'Add a caption...'
-                  : `Message ${preview.peer.displayName.split(' ')[0]}...`
-              }
+              placeholder={`Message ${preview.peer.displayName.split(' ')[0]}...`}
               placeholderTextColor={colors.textMuted}
               multiline
               maxLength={1000}
@@ -606,9 +595,9 @@ export function ChatThread({
             />
           </View>
 
-          {canSendTextOrImage ? (
+          {canSendText ? (
             <Pressable
-              onPress={() => void handleSend()}
+              onPress={() => void handleSendText()}
               accessibilityRole="button"
               accessibilityLabel="Send message"
               style={({ pressed }) => [
@@ -648,9 +637,17 @@ export function ChatThread({
         </View>
       )}
 
+      {/* Photo Upload Editor Modal */}
+      <ImageEditorModal
+        key={`photo-editor-${photoDraft?.uri ?? 'closed'}`}
+        draft={photoDraft}
+        onClose={() => setPhotoDraft(null)}
+        onSend={handleSendEditedPhoto}
+      />
+
       {/* Message Options Modal */}
       <MessageActionsModal
-        key={actionMessage?.id ?? 'none'}
+        key={`msg-actions-${actionMessage?.id ?? 'closed'}`}
         message={actionMessage}
         currentUserId={user?.id ?? ''}
         senderName={
@@ -671,31 +668,66 @@ export function ChatThread({
         }}
       />
 
-      {/* Photo Lightbox Preview Modal */}
+      {/* Photo Lightbox Preview Modal (Standard + View Once) */}
       <Modal
-        visible={Boolean(lightboxImageUri)}
+        visible={Boolean(lightboxMessage?.imageUri)}
         transparent
         animationType="fade"
-        onRequestClose={() => setLightboxImageUri(null)}
+        onRequestClose={handleCloseLightbox}
       >
-        <Pressable
-          onPress={() => setLightboxImageUri(null)}
-          style={styles.lightboxBackdrop}
-        >
-          <Pressable
-            onPress={() => setLightboxImageUri(null)}
-            style={styles.lightboxClose}
-          >
-            <Ionicons name="close" size={26} color="#FFFFFF" />
-          </Pressable>
-          {lightboxImageUri && (
-            <Image
-              source={{ uri: lightboxImageUri }}
-              resizeMode="contain"
-              style={styles.lightboxImage}
-            />
+        <View style={styles.lightboxBackdrop}>
+          <View style={styles.lightboxTopBar}>
+            <View style={styles.lightboxBadges}>
+              {lightboxMessage?.isViewOnce && (
+                <View style={styles.lightboxPill}>
+                  <Text style={styles.lightboxPillText}>
+                    View Once • Closes permanently
+                  </Text>
+                </View>
+              )}
+              {lightboxMessage?.isHD && (
+                <View style={styles.lightboxPill}>
+                  <Text style={styles.lightboxPillText}>HD</Text>
+                </View>
+              )}
+            </View>
+            <Pressable
+              onPress={handleCloseLightbox}
+              style={styles.lightboxClose}
+            >
+              <Ionicons name="close" size={26} color="#FFFFFF" />
+            </Pressable>
+          </View>
+
+          {lightboxMessage?.imageUri && (
+            <View
+              onLayout={(e) => {
+                const { width, height } = e.nativeEvent.layout;
+                if (width > 0 && height > 0) {
+                  setLightboxSize({ width, height });
+                }
+              }}
+              style={styles.lightboxMediaWrap}
+            >
+              <Image
+                source={{ uri: lightboxMessage.imageUri }}
+                resizeMode="contain"
+                style={styles.lightboxImage}
+              />
+              {lightboxMessage.imageEdits && (
+                <ImageOverlayLayer
+                  edits={lightboxMessage.imageEdits}
+                  width={lightboxSize.width}
+                  height={lightboxSize.height}
+                />
+              )}
+            </View>
           )}
-        </Pressable>
+
+          {Boolean(lightboxMessage?.text) && (
+            <Text style={styles.lightboxCaption}>{lightboxMessage?.text}</Text>
+          )}
+        </View>
       </Modal>
     </KeyboardAvoidingView>
   );
@@ -816,30 +848,6 @@ const styles = StyleSheet.create({
   replySnippet: {
     fontSize: 13,
   },
-  imageDraftBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 10,
-    borderTopWidth: 1,
-    gap: spacing.md,
-  },
-  draftThumb: {
-    width: 48,
-    height: 48,
-    borderRadius: radii.sm,
-  },
-  draftInfo: {
-    flex: 1,
-    gap: 2,
-  },
-  draftTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  draftSub: {
-    fontSize: 12,
-  },
   composerWrap: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -917,16 +925,38 @@ const styles = StyleSheet.create({
   },
   lightboxBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.9)',
+    backgroundColor: 'rgba(0, 0, 0, 0.94)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: spacing.lg,
   },
-  lightboxClose: {
+  lightboxTopBar: {
     position: 'absolute',
-    top: 24,
-    right: 24,
+    top: Platform.OS === 'ios' ? 50 : 20,
+    left: 20,
+    right: 20,
     zIndex: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  lightboxBadges: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  lightboxPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: radii.full,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+  },
+  lightboxPillText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  lightboxClose: {
     width: 42,
     height: 42,
     borderRadius: radii.full,
@@ -934,8 +964,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  lightboxMediaWrap: {
+    width: '100%',
+    height: '78%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   lightboxImage: {
     width: '100%',
-    height: '85%',
+    height: '100%',
+  },
+  lightboxCaption: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    marginTop: spacing.md,
+    textAlign: 'center',
   },
 });

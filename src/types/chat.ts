@@ -11,6 +11,26 @@ export interface VoiceNoteData {
   waveform: number[];
 }
 
+export interface ImageStroke {
+  points: { x: number; y: number }[];
+  color: string;
+  width: number;
+}
+
+export interface ImageTextSticker {
+  id: string;
+  text: string;
+  color: string;
+  x: number;
+  y: number;
+  hasBackdrop: boolean;
+}
+
+export interface ImageEdits {
+  strokes: ImageStroke[];
+  texts: ImageTextSticker[];
+}
+
 export interface MessageReplyRef {
   messageId: string;
   senderId: string;
@@ -26,6 +46,9 @@ export interface MessageReaction {
 export interface SendMessageOptions {
   text?: string;
   imageUri?: string;
+  imageEdits?: ImageEdits;
+  isHD?: boolean;
+  isViewOnce?: boolean;
   voiceNote?: VoiceNoteData;
   replyTo?: MessageReplyRef;
 }
@@ -84,6 +107,10 @@ export interface Message {
   kind?: MessageKind;
   text: string;
   imageUri?: string;
+  imageEdits?: ImageEdits;
+  isHD?: boolean;
+  isViewOnce?: boolean;
+  viewOnceOpened?: boolean;
   voiceNote?: VoiceNoteData;
   createdAt: string; // ISO timestamp
   status: MessageStatus;

@@ -3,6 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import React, { useMemo } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { ImageOverlayLayer } from '@/components/ImageOverlayLayer';
 import { VoiceNotePlayer } from '@/components/VoiceNotePlayer';
 import { radii, spacing } from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
@@ -17,7 +18,7 @@ interface MessageBubbleProps {
   readReceiptsEnabled?: boolean;
   onReact: (message: Message, emoji: string) => void;
   onOpenActions: (message: Message) => void;
-  onOpenImage: (imageUri: string) => void;
+  onOpenImage: (message: Message) => void;
 }
 
 interface GroupedReaction {
@@ -38,6 +39,11 @@ export function MessageBubble({
 }: MessageBubbleProps) {
   const { colors } = useTheme();
   const timeText = formatMessageTime(message.createdAt);
+  const isDeleted = Boolean(message.isDeletedForEveryone);
+  const isViewOnce = Boolean(message.isViewOnce) && !isDeleted;
+  const hasPhoto = Boolean(message.imageUri) && !isDeleted && !isViewOnce;
+  const hasCaption = Boolean(message.text?.trim());
+  const hasQuote = Boolean(message.replyTo) && !isDeleted;
 
   const groupedReactions = useMemo<GroupedReaction[]>(() => {
     const list = message.reactions ?? [];
@@ -134,62 +140,6 @@ export function MessageBubble({
     </View>
   ) : null;
 
-  const isDeleted = Boolean(message.isDeletedForEveryone);
-
-  const mediaContent = isDeleted ? (
-    <View style={styles.deletedRow}>
-      <Ionicons
-        name="ban-outline"
-        size={14}
-        color={isMine ? 'rgba(255, 255, 255, 0.8)' : colors.textMuted}
-      />
-      <Text
-        style={[
-          styles.deletedText,
-          { color: isMine ? 'rgba(255, 255, 255, 0.88)' : colors.textMuted },
-        ]}
-      >
-        {isMine ? 'You deleted this message' : 'This message was deleted'}
-      </Text>
-    </View>
-  ) : (
-    <>
-      {message.imageUri && (
-        <Pressable
-          onPress={() => {
-            if (message.imageUri) onOpenImage(message.imageUri);
-          }}
-          style={({ pressed }) => [
-            styles.imageWrap,
-            { opacity: pressed ? 0.9 : 1 },
-          ]}
-        >
-          <Image
-            source={{ uri: message.imageUri }}
-            resizeMode="cover"
-            style={styles.attachedImage}
-          />
-        </Pressable>
-      )}
-
-      {message.voiceNote && (
-        <VoiceNotePlayer voiceNote={message.voiceNote} isMine={isMine} />
-      )}
-
-      {Boolean(message.text) && (
-        <Text
-          style={[
-            styles.text,
-            Boolean(message.imageUri) && styles.captionSpacing,
-            { color: isMine ? colors.bubbleSentText : colors.bubbleReceivedText },
-          ]}
-        >
-          {message.text}
-        </Text>
-      )}
-    </>
-  );
-
   const reactionsRow =
     groupedReactions.length > 0 ? (
       <View
@@ -233,6 +183,259 @@ export function MessageBubble({
       </View>
     ) : null;
 
+  const renderStatusTicks = (overlay = false) =>
+    !isDeleted && isMine ? (
+      <Ionicons
+        name={message.status === 'sent' ? 'checkmark' : 'checkmark-done'}
+        size={14}
+        color={
+          readReceiptsEnabled && message.status === 'read'
+            ? '#FFF6D6'
+            : overlay
+              ? 'rgba(255, 255, 255, 0.9)'
+              : colors.bubbleSentMeta
+        }
+      />
+    ) : null;
+
+  const renderPhotoBubble = () => {
+    const showOverlayTime = !hasCaption;
+
+    const photoBody = (
+      <View style={styles.photoCard}>
+        {hasQuote && <View style={styles.photoHeaderStrip}>{quoteBlock}</View>}
+
+        <View style={styles.photoWrap}>
+          <Pressable
+            onPress={() => onOpenImage(message)}
+            style={({ pressed }) => ({ opacity: pressed ? 0.92 : 1 })}
+          >
+            <Image
+              source={{ uri: message.imageUri }}
+              resizeMode="cover"
+              style={styles.flushImage}
+            />
+            {message.imageEdits && (
+              <ImageOverlayLayer
+                edits={message.imageEdits}
+                width={256}
+                height={196}
+              />
+            )}
+          </Pressable>
+
+          {message.isHD && (
+            <View style={styles.hdPhotoBadge}>
+              <Text style={styles.hdPhotoBadgeText}>HD</Text>
+            </View>
+          )}
+
+          <Pressable
+            onPress={() => onOpenActions(message)}
+            accessibilityRole="button"
+            accessibilityLabel="Message options"
+            hitSlop={8}
+            style={({ pressed }) => [
+              styles.photoOverlayMenuBtn,
+              { opacity: pressed ? 0.7 : 1 },
+            ]}
+          >
+            <Ionicons name="chevron-down" size={14} color="#FFFFFF" />
+          </Pressable>
+
+          {showOverlayTime && (
+            <View style={styles.photoOverlayMeta}>
+              <Text style={styles.photoOverlayTime}>{timeText}</Text>
+              {renderStatusTicks(true)}
+            </View>
+          )}
+        </View>
+
+        {hasCaption && (
+          <View style={styles.photoCaptionStrip}>
+            <Text
+              style={[
+                styles.text,
+                {
+                  color: isMine
+                    ? colors.bubbleSentText
+                    : colors.bubbleReceivedText,
+                },
+              ]}
+            >
+              {message.text}
+            </Text>
+            <View style={styles.metaRow}>
+              <Text
+                style={[
+                  styles.time,
+                  {
+                    color: isMine
+                      ? colors.bubbleSentMeta
+                      : colors.bubbleReceivedMeta,
+                  },
+                ]}
+              >
+                {timeText}
+              </Text>
+              {renderStatusTicks(false)}
+            </View>
+          </View>
+        )}
+      </View>
+    );
+
+    if (!hasCaption && !hasQuote) {
+      return (
+        <View
+          style={[
+            styles.photoOnlyShell,
+            isMine ? styles.bubbleMine : styles.bubblePeerCorners,
+          ]}
+        >
+          {photoBody}
+        </View>
+      );
+    }
+
+    if (isMine) {
+      return (
+        <LinearGradient
+          colors={[colors.bubbleSentStart, colors.bubbleSentEnd]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.photoBubbleShell, styles.bubbleMine]}
+        >
+          {photoBody}
+        </LinearGradient>
+      );
+    }
+
+    return (
+      <View
+        style={[
+          styles.photoBubbleShell,
+          styles.bubblePeerCorners,
+          { backgroundColor: colors.bubbleReceived },
+        ]}
+      >
+        {photoBody}
+      </View>
+    );
+  };
+
+  const standardContent = isDeleted ? (
+    <View style={styles.deletedRow}>
+      <Ionicons
+        name="ban-outline"
+        size={14}
+        color={isMine ? 'rgba(255, 255, 255, 0.8)' : colors.textMuted}
+      />
+      <Text
+        style={[
+          styles.deletedText,
+          { color: isMine ? 'rgba(255, 255, 255, 0.88)' : colors.textMuted },
+        ]}
+      >
+        {isMine ? 'You deleted this message' : 'This message was deleted'}
+      </Text>
+    </View>
+  ) : isViewOnce ? (
+    <Pressable
+      onPress={() => {
+        if (!message.viewOnceOpened && message.imageUri) {
+          onOpenImage(message);
+        }
+      }}
+      disabled={Boolean(message.viewOnceOpened) || !message.imageUri}
+      style={({ pressed }) => [
+        styles.viewOnceRow,
+        { opacity: pressed ? 0.75 : 1 },
+      ]}
+    >
+      <View
+        style={[
+          styles.viewOnceIcon,
+          {
+            borderColor: message.viewOnceOpened
+              ? isMine
+                ? 'rgba(255,255,255,0.45)'
+                : colors.textMuted
+              : isMine
+                ? '#FFFFFF'
+                : colors.primary,
+          },
+        ]}
+      >
+        <Text
+          style={[
+            styles.viewOnceIconDigit,
+            {
+              color: message.viewOnceOpened
+                ? isMine
+                  ? 'rgba(255,255,255,0.65)'
+                  : colors.textMuted
+                : isMine
+                  ? '#FFFFFF'
+                  : colors.primary,
+            },
+          ]}
+        >
+          1
+        </Text>
+      </View>
+      <View style={styles.viewOnceTextWrap}>
+        <Text
+          style={[
+            styles.viewOnceLabel,
+            message.viewOnceOpened && styles.viewOnceOpenedLabel,
+            {
+              color: message.viewOnceOpened
+                ? isMine
+                  ? 'rgba(255,255,255,0.75)'
+                  : colors.textMuted
+                : isMine
+                  ? '#FFFFFF'
+                  : colors.text,
+            },
+          ]}
+        >
+          {message.viewOnceOpened ? 'Opened' : 'Photo'}
+        </Text>
+        {!message.viewOnceOpened && (
+          <Text
+            style={[
+              styles.viewOnceSub,
+              {
+                color: isMine
+                  ? 'rgba(255,255,255,0.82)'
+                  : colors.textSecondary,
+              },
+            ]}
+          >
+            {message.isHD ? 'Tap to view once • HD' : 'Tap to view once'}
+          </Text>
+        )}
+      </View>
+    </Pressable>
+  ) : (
+    <>
+      {message.voiceNote && (
+        <VoiceNotePlayer voiceNote={message.voiceNote} isMine={isMine} />
+      )}
+      {hasCaption && (
+        <Text
+          style={[
+            styles.text,
+            { color: isMine ? colors.bubbleSentText : colors.bubbleReceivedText },
+          ]}
+        >
+          {message.text}
+        </Text>
+      )}
+    </>
+  );
+
   return (
     <View
       style={[
@@ -245,7 +448,9 @@ export function MessageBubble({
         delayLongPress={280}
         style={styles.bubblePressable}
       >
-        {isMine ? (
+        {hasPhoto ? (
+          renderPhotoBubble()
+        ) : isMine ? (
           <LinearGradient
             colors={[colors.bubbleSentStart, colors.bubbleSentEnd]}
             start={{ x: 0, y: 0 }}
@@ -254,24 +459,12 @@ export function MessageBubble({
           >
             {messageHeader}
             {!isDeleted && quoteBlock}
-            {mediaContent}
+            {standardContent}
             <View style={styles.metaRow}>
               <Text style={[styles.time, { color: colors.bubbleSentMeta }]}>
                 {timeText}
               </Text>
-              {!isDeleted && (
-                <Ionicons
-                  name={
-                    message.status === 'sent' ? 'checkmark' : 'checkmark-done'
-                  }
-                  size={14}
-                  color={
-                    readReceiptsEnabled && message.status === 'read'
-                      ? '#FFF6D6'
-                      : colors.bubbleSentMeta
-                  }
-                />
-              )}
+              {renderStatusTicks(false)}
             </View>
           </LinearGradient>
         ) : (
@@ -287,7 +480,7 @@ export function MessageBubble({
           >
             {messageHeader}
             {!isDeleted && quoteBlock}
-            {mediaContent}
+            {standardContent}
             <View style={styles.metaRow}>
               <Text style={[styles.time, { color: colors.bubbleReceivedMeta }]}>
                 {timeText}
@@ -330,6 +523,114 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 5,
     borderWidth: 1,
   },
+  bubblePeerCorners: {
+    borderBottomLeftRadius: 5,
+  },
+  photoOnlyShell: {
+    borderRadius: radii.lg,
+    overflow: 'hidden',
+  },
+  photoBubbleShell: {
+    borderRadius: radii.lg,
+    overflow: 'hidden',
+    width: 256,
+  },
+  photoCard: {
+    width: 256,
+  },
+  photoHeaderStrip: {
+    paddingHorizontal: 10,
+    paddingTop: 10,
+  },
+  photoWrap: {
+    position: 'relative',
+  },
+  flushImage: {
+    width: 256,
+    height: 196,
+  },
+  photoOverlayMenuBtn: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    width: 24,
+    height: 24,
+    borderRadius: radii.full,
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoOverlayMeta: {
+    position: 'absolute',
+    bottom: 8,
+    right: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: radii.full,
+    backgroundColor: 'rgba(0, 0, 0, 0.48)',
+  },
+  hdPhotoBadge: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: radii.full,
+    backgroundColor: 'rgba(0, 0, 0, 0.52)',
+  },
+  hdPhotoBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  viewOnceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: 2,
+    minWidth: 145,
+  },
+  viewOnceIcon: {
+    width: 26,
+    height: 26,
+    borderRadius: radii.full,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viewOnceIconDigit: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  viewOnceTextWrap: {
+    gap: 1,
+  },
+  viewOnceLabel: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  viewOnceOpenedLabel: {
+    fontStyle: 'italic',
+    fontWeight: '500',
+  },
+  viewOnceSub: {
+    fontSize: 11,
+  },
+  photoOverlayTime: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  photoCaptionStrip: {
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    paddingBottom: 7,
+  },
   msgHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -364,19 +665,6 @@ const styles = StyleSheet.create({
   quoteText: {
     fontSize: 12,
     lineHeight: 16,
-  },
-  imageWrap: {
-    borderRadius: radii.md,
-    overflow: 'hidden',
-    marginTop: 2,
-  },
-  attachedImage: {
-    width: 230,
-    height: 175,
-    borderRadius: radii.md,
-  },
-  captionSpacing: {
-    marginTop: 6,
   },
   deletedRow: {
     flexDirection: 'row',
