@@ -1,10 +1,19 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
+import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { type ComponentRef, useEffect, useRef, useState } from 'react';
+import React, {
+  type ComponentRef,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
+  Alert,
   FlatList,
+  Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -22,11 +31,28 @@ import { radii, spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useChat } from '@/context/ChatContext';
 import { useTheme } from '@/context/ThemeContext';
+import { getMessagePreviewText } from '@/services/mockChatService';
 import type {
   ConversationPreview,
+  DeleteMessageMode,
   Message,
   MessageReplyRef,
 } from '@/types/chat';
+import { formatDurationSeconds } from '@/utils/formatTime';
+
+const WAVEFORM_BAR_COUNT = 22;
+
+function buildWaveform(samples: number[]): number[] {
+  if (samples.length === 0) {
+    return Array.from({ length: WAVEFORM_BAR_COUNT }, (_, idx) =>
+      0.35 + ((idx * 3) % 6) * 0.1
+    );
+  }
+  return Array.from({ length: WAVEFORM_BAR_COUNT }, (_, idx) => {
+    const sample = samples[idx % samples.length];
+    return Math.max(0.22, Math.min(1, sample));
+  });
+}
 
 interface ChatThreadProps {
   preview: ConversationPreview;
@@ -52,9 +78,15 @@ export function ChatThread({
   } = useChat();
 
   const [draft, setDraft] = useState('');
+  const [pendingImageUri, setPendingImageUri] = useState<string | null>(null);
   const [replyingTo, setReplyingTo] = useState<MessageReplyRef | null>(null);
   const [actionMessage, setActionMessage] = useState<Message | null>(null);
+  const [lightboxImageUri, setLightboxImageUri] = useState<string | null>(null);
   const [copiedNotice, setCopiedNotice] = useState(false);
+
+  const [isRecordingVoice, setIsRecordingVoice] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const [recordSamples, setRecordSamples] = useState<number[]>([]);
 
   const listRef = useRef<FlatList<Message>>(null);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -79,6 +111,22 @@ export function ChatThread({
   }, [messages.length, isTyping]);
 
   useEffect(() => {
+    if (!isRecordingVoice) return;
+    let tickCount = 0;
+    const interval = setInterval(() => {
+      tickCount += 1;
+      if (tickCount % 5 === 0) {
+        setRecordSeconds((prev) => prev + 1);
+      }
+      setRecordSamples((prev) => {
+        const nextLevel = Number((0.28 + Math.random() * 0.72).toFixed(2));
+        return [...prev.slice(-(WAVEFORM_BAR_COUNT - 1)), nextLevel];
+      });
+    }, 200);
+    return () => clearInterval(interval);
+  }, [isRecordingVoice]);
+
+  useEffect(() => {
     return () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
     };
@@ -87,13 +135,79 @@ export function ChatThread({
   const resolveSenderName = (senderId: string) =>
     senderId === user?.id ? 'You' : preview.peer.displayName;
 
+  const canSendTextOrImage = Boolean(draft.trim() || pendingImageUri);
+
   const handleSend = async () => {
     const textToSend = draft.trim();
-    if (!textToSend) return;
+    const imageToSend = pendingImageUri ?? undefined;
+    if (!textToSend && !imageToSend) return;
+
     const replyRef = replyingTo ?? undefined;
     setDraft('');
+    setPendingImageUri(null);
     setReplyingTo(null);
-    await sendMessage(conversationId, textToSend, replyRef);
+
+    await sendMessage(conversationId, {
+      text: textToSend,
+      imageUri: imageToSend,
+      replyTo: replyRef,
+    });
+  };
+
+  const handlePickImage = async () => {
+    if (Platform.OS !== 'web') {
+      const permission =
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert(
+          'Permission required',
+          'Please allow photo library access to send photos in Chime.'
+        );
+        return;
+      }
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      quality: 0.85,
+    });
+
+    if (!result.canceled && result.assets[0]?.uri) {
+      setPendingImageUri(result.assets[0].uri);
+      inputRef.current?.focus();
+    }
+  };
+
+  const handleStartVoiceRecord = () => {
+    setRecordSeconds(0);
+    setRecordSamples([0.45, 0.7, 0.55, 0.85, 0.4]);
+    setIsRecordingVoice(true);
+  };
+
+  const handleCancelVoiceRecord = () => {
+    setIsRecordingVoice(false);
+    setRecordSeconds(0);
+    setRecordSamples([]);
+  };
+
+  const handleSendVoiceRecord = async () => {
+    const durationSeconds = Math.max(1, recordSeconds);
+    const waveform = buildWaveform(recordSamples);
+    const replyRef = replyingTo ?? undefined;
+
+    setIsRecordingVoice(false);
+    setRecordSeconds(0);
+    setRecordSamples([]);
+    setReplyingTo(null);
+
+    await sendMessage(conversationId, {
+      voiceNote: {
+        durationSeconds,
+        waveform,
+      },
+      replyTo: replyRef,
+    });
   };
 
   const handleReply = (message: Message) => {
@@ -101,7 +215,7 @@ export function ChatThread({
       messageId: message.id,
       senderId: message.senderId,
       senderName: resolveSenderName(message.senderId),
-      text: message.text,
+      text: getMessagePreviewText(message) ?? message.text,
     });
     inputRef.current?.focus();
   };
@@ -111,6 +225,7 @@ export function ChatThread({
   };
 
   const handleCopy = async (message: Message) => {
+    if (!message.text?.trim()) return;
     await Clipboard.setStringAsync(message.text);
     setCopiedNotice(true);
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
@@ -119,11 +234,11 @@ export function ChatThread({
     }, 1600);
   };
 
-  const handleDelete = (message: Message) => {
+  const handleDelete = (message: Message, mode: DeleteMessageMode) => {
     if (replyingTo?.messageId === message.id) {
       setReplyingTo(null);
     }
-    void deleteMessage(conversationId, message.id);
+    void deleteMessage(conversationId, message.id, mode);
   };
 
   const handleWebKeyPress = (e: TextInputKeyPressEvent) => {
@@ -235,6 +350,7 @@ export function ChatThread({
             readReceiptsEnabled={user?.privacy?.readReceipts ?? true}
             onReact={handleReact}
             onOpenActions={setActionMessage}
+            onOpenImage={setLightboxImageUri}
           />
         )}
         contentContainerStyle={styles.messagesContent}
@@ -260,8 +376,9 @@ export function ChatThread({
               <Text
                 style={[styles.emptySubtitle, { color: colors.textSecondary }]}
               >
-                Send a message below — {preview.peer.displayName.split(' ')[0]}{' '}
-                will reply right away in Phase 1 mock mode.
+                Send a message, photo, or voice note —{' '}
+                {preview.peer.displayName.split(' ')[0]} will reply right away in
+                Phase 1 mock mode.
               </Text>
             </View>
           </View>
@@ -299,10 +416,7 @@ export function ChatThread({
           ]}
         >
           <View
-            style={[
-              styles.replyAccent,
-              { backgroundColor: colors.primary },
-            ]}
+            style={[styles.replyAccent, { backgroundColor: colors.primary }]}
           />
           <View style={styles.replyBody}>
             <Text style={[styles.replyTitle, { color: colors.primary }]}>
@@ -325,61 +439,218 @@ export function ChatThread({
         </View>
       )}
 
-      {/* Composer */}
-      <View
-        style={[
-          styles.composerWrap,
-          {
-            backgroundColor: colors.surface,
-            borderTopColor: colors.border,
-          },
-        ]}
-      >
+      {/* Pending Image Draft Preview */}
+      {pendingImageUri && (
         <View
           style={[
-            styles.inputShell,
+            styles.imageDraftBar,
             {
-              backgroundColor: colors.surfaceMuted,
-              borderColor: colors.border,
+              backgroundColor: colors.surface,
+              borderTopColor: colors.border,
             },
           ]}
         >
-          <TextInput
-            ref={inputRef}
-            value={draft}
-            onChangeText={setDraft}
-            onKeyPress={handleWebKeyPress}
-            placeholder={`Message ${preview.peer.displayName.split(' ')[0]}...`}
-            placeholderTextColor={colors.textMuted}
-            multiline
-            maxLength={1000}
-            style={[styles.input, { color: colors.text }]}
+          <Image
+            source={{ uri: pendingImageUri }}
+            resizeMode="cover"
+            style={styles.draftThumb}
           />
+          <View style={styles.draftInfo}>
+            <Text style={[styles.draftTitle, { color: colors.text }]}>
+              Photo attached
+            </Text>
+            <Text style={[styles.draftSub, { color: colors.textSecondary }]}>
+              Add an optional caption below or tap send
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => setPendingImageUri(null)}
+            hitSlop={10}
+            style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+          >
+            <Ionicons
+              name="close-circle"
+              size={22}
+              color={colors.textSecondary}
+            />
+          </Pressable>
         </View>
+      )}
 
-        <Pressable
-          onPress={() => void handleSend()}
-          disabled={!draft.trim()}
-          accessibilityRole="button"
-          accessibilityLabel="Send message"
-          style={({ pressed }) => [
-            styles.sendWrap,
-            { opacity: !draft.trim() ? 0.45 : pressed ? 0.85 : 1 },
+      {/* Composer / Voice Recorder */}
+      {isRecordingVoice ? (
+        <View
+          style={[
+            styles.composerWrap,
+            {
+              backgroundColor: colors.surface,
+              borderTopColor: colors.border,
+            },
           ]}
         >
-          <LinearGradient
-            colors={[colors.peachStart, colors.peachEnd]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.sendButton}
+          <Pressable
+            onPress={handleCancelVoiceRecord}
+            accessibilityRole="button"
+            accessibilityLabel="Cancel voice recording"
+            style={({ pressed }) => [
+              styles.attachBtn,
+              {
+                backgroundColor: colors.dangerSoft,
+                borderColor: colors.border,
+                opacity: pressed ? 0.75 : 1,
+              },
+            ]}
           >
-            <Ionicons name="send" size={18} color="#FFFFFF" />
-          </LinearGradient>
-        </Pressable>
-      </View>
+            <Ionicons name="trash-outline" size={19} color={colors.danger} />
+          </Pressable>
 
-      {/* Mobile Long-Press / More Actions Modal */}
+          <View
+            style={[
+              styles.recordingPill,
+              {
+                backgroundColor: colors.surfaceMuted,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <View
+              style={[styles.recordDot, { backgroundColor: colors.danger }]}
+            />
+            <Text style={[styles.recordTimer, { color: colors.text }]}>
+              {formatDurationSeconds(recordSeconds)}
+            </Text>
+            <View style={styles.liveWave}>
+              {recordSamples.slice(-14).map((lvl, idx) => (
+                <View
+                  key={idx}
+                  style={[
+                    styles.liveBar,
+                    {
+                      height: Math.max(5, Math.round(lvl * 20)),
+                      backgroundColor: colors.primary,
+                    },
+                  ]}
+                />
+              ))}
+            </View>
+          </View>
+
+          <Pressable
+            onPress={() => void handleSendVoiceRecord()}
+            accessibilityRole="button"
+            accessibilityLabel="Send voice message"
+            style={({ pressed }) => [
+              styles.sendWrap,
+              { opacity: pressed ? 0.85 : 1 },
+            ]}
+          >
+            <LinearGradient
+              colors={[colors.peachStart, colors.peachEnd]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.sendButton}
+            >
+              <Ionicons name="send" size={18} color="#FFFFFF" />
+            </LinearGradient>
+          </Pressable>
+        </View>
+      ) : (
+        <View
+          style={[
+            styles.composerWrap,
+            {
+              backgroundColor: colors.surface,
+              borderTopColor: colors.border,
+            },
+          ]}
+        >
+          <Pressable
+            onPress={() => void handlePickImage()}
+            accessibilityRole="button"
+            accessibilityLabel="Attach photo"
+            style={({ pressed }) => [
+              styles.attachBtn,
+              {
+                backgroundColor: colors.surfaceMuted,
+                borderColor: colors.border,
+                opacity: pressed ? 0.75 : 1,
+              },
+            ]}
+          >
+            <Ionicons name="image-outline" size={20} color={colors.primary} />
+          </Pressable>
+
+          <View
+            style={[
+              styles.inputShell,
+              {
+                backgroundColor: colors.surfaceMuted,
+                borderColor: colors.border,
+              },
+            ]}
+          >
+            <TextInput
+              ref={inputRef}
+              value={draft}
+              onChangeText={setDraft}
+              onKeyPress={handleWebKeyPress}
+              placeholder={
+                pendingImageUri
+                  ? 'Add a caption...'
+                  : `Message ${preview.peer.displayName.split(' ')[0]}...`
+              }
+              placeholderTextColor={colors.textMuted}
+              multiline
+              maxLength={1000}
+              style={[styles.input, { color: colors.text }]}
+            />
+          </View>
+
+          {canSendTextOrImage ? (
+            <Pressable
+              onPress={() => void handleSend()}
+              accessibilityRole="button"
+              accessibilityLabel="Send message"
+              style={({ pressed }) => [
+                styles.sendWrap,
+                { opacity: pressed ? 0.85 : 1 },
+              ]}
+            >
+              <LinearGradient
+                colors={[colors.peachStart, colors.peachEnd]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.sendButton}
+              >
+                <Ionicons name="send" size={18} color="#FFFFFF" />
+              </LinearGradient>
+            </Pressable>
+          ) : (
+            <Pressable
+              onPress={handleStartVoiceRecord}
+              accessibilityRole="button"
+              accessibilityLabel="Record voice message"
+              style={({ pressed }) => [
+                styles.sendWrap,
+                { opacity: pressed ? 0.85 : 1 },
+              ]}
+            >
+              <LinearGradient
+                colors={[colors.peachStart, colors.peachEnd]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.sendButton}
+              >
+                <Ionicons name="mic" size={20} color="#FFFFFF" />
+              </LinearGradient>
+            </Pressable>
+          )}
+        </View>
+      )}
+
+      {/* Message Options Modal */}
       <MessageActionsModal
+        key={actionMessage?.id ?? 'none'}
         message={actionMessage}
         currentUserId={user?.id ?? ''}
         senderName={
@@ -395,10 +666,37 @@ export function ChatThread({
         onCopy={() => {
           if (actionMessage) void handleCopy(actionMessage);
         }}
-        onDelete={() => {
-          if (actionMessage) handleDelete(actionMessage);
+        onDelete={(mode) => {
+          if (actionMessage) handleDelete(actionMessage, mode);
         }}
       />
+
+      {/* Photo Lightbox Preview Modal */}
+      <Modal
+        visible={Boolean(lightboxImageUri)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setLightboxImageUri(null)}
+      >
+        <Pressable
+          onPress={() => setLightboxImageUri(null)}
+          style={styles.lightboxBackdrop}
+        >
+          <Pressable
+            onPress={() => setLightboxImageUri(null)}
+            style={styles.lightboxClose}
+          >
+            <Ionicons name="close" size={26} color="#FFFFFF" />
+          </Pressable>
+          {lightboxImageUri && (
+            <Image
+              source={{ uri: lightboxImageUri }}
+              resizeMode="contain"
+              style={styles.lightboxImage}
+            />
+          )}
+        </Pressable>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -518,6 +816,30 @@ const styles = StyleSheet.create({
   replySnippet: {
     fontSize: 13,
   },
+  imageDraftBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    gap: spacing.md,
+  },
+  draftThumb: {
+    width: 48,
+    height: 48,
+    borderRadius: radii.sm,
+  },
+  draftInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  draftTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  draftSub: {
+    fontSize: 12,
+  },
   composerWrap: {
     flexDirection: 'row',
     alignItems: 'flex-end',
@@ -525,6 +847,15 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     borderTopWidth: 1,
     gap: spacing.sm,
+  },
+  attachBtn: {
+    width: 42,
+    height: 42,
+    borderRadius: radii.full,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 1,
   },
   inputShell: {
     flex: 1,
@@ -542,6 +873,38 @@ const styles = StyleSheet.create({
     maxHeight: 100,
     outlineStyle: 'none',
   } as object,
+  recordingPill: {
+    flex: 1,
+    height: 44,
+    borderRadius: radii.xl,
+    borderWidth: 1,
+    paddingHorizontal: spacing.md,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  recordDot: {
+    width: 10,
+    height: 10,
+    borderRadius: radii.full,
+  },
+  recordTimer: {
+    fontSize: 14,
+    fontWeight: '700',
+    minWidth: 38,
+  },
+  liveWave: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 3,
+    overflow: 'hidden',
+  },
+  liveBar: {
+    width: 3,
+    borderRadius: radii.full,
+  },
   sendWrap: {
     marginBottom: 1,
   },
@@ -551,5 +914,28 @@ const styles = StyleSheet.create({
     borderRadius: radii.full,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  lightboxBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.9)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: spacing.lg,
+  },
+  lightboxClose: {
+    position: 'absolute',
+    top: 24,
+    right: 24,
+    zIndex: 2,
+    width: 42,
+    height: 42,
+    borderRadius: radii.full,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lightboxImage: {
+    width: '100%',
+    height: '85%',
   },
 });
