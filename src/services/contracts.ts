@@ -54,6 +54,10 @@ export interface IChatService {
     messageId: string,
     mode: DeleteMessageMode
   ): Promise<Message[]>;
+  markViewOnceOpened(
+    conversationId: string,
+    messageId: string
+  ): Promise<Message[]>;
   markConversationRead(conversationId: string): Promise<void>;
   generateMockReply(
     conversationId: string,

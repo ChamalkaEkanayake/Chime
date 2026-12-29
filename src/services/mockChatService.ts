@@ -24,8 +24,12 @@ export function getMessagePreviewText(message?: Message): string | undefined {
   if (message.isDeletedForEveryone) {
     return '🚫 This message was deleted';
   }
+  if (message.isViewOnce) {
+    return message.viewOnceOpened ? '📷 Photo opened' : '📷 View once photo';
+  }
   if (message.kind === 'image' || message.imageUri) {
-    return message.text ? `📷 ${message.text}` : '📷 Photo';
+    const prefix = message.isHD ? '📷 HD' : '📷';
+    return message.text ? `${prefix} ${message.text}` : `${prefix} Photo`;
   }
   if (message.kind === 'voice' || message.voiceNote) {
     const dur = formatDurationSeconds(message.voiceNote?.durationSeconds ?? 1);
@@ -264,6 +268,9 @@ export class MockChatService implements IChatService {
       kind,
       text: trimmed,
       ...(options.imageUri ? { imageUri: options.imageUri } : {}),
+      ...(options.imageEdits ? { imageEdits: options.imageEdits } : {}),
+      ...(options.isHD ? { isHD: true } : {}),
+      ...(options.isViewOnce ? { isViewOnce: true, viewOnceOpened: false } : {}),
       ...(options.voiceNote ? { voiceNote: options.voiceNote } : {}),
       createdAt: new Date().toISOString(),
       status: 'delivered',
@@ -397,6 +404,46 @@ export class MockChatService implements IChatService {
     return nextMessages;
   }
 
+  async markViewOnceOpened(
+    conversationId: string,
+    messageId: string
+  ): Promise<Message[]> {
+    const ownerId = this.resolveOwner(conversationId);
+    const store = await loadStore(ownerId);
+    const existingMessages = store.messagesByConv[conversationId] ?? [];
+
+    const nextMessages = existingMessages.map((msg) =>
+      msg.id === messageId && msg.isViewOnce
+        ? {
+            ...msg,
+            viewOnceOpened: true,
+            imageUri: undefined,
+            imageEdits: undefined,
+          }
+        : msg
+    );
+
+    const newest = nextMessages[nextMessages.length - 1];
+    const updatedConversations = store.conversations.map((conv) =>
+      conv.id === conversationId
+        ? {
+            ...conv,
+            lastMessageText: getMessagePreviewText(newest),
+          }
+        : conv
+    );
+
+    await saveStore(ownerId, {
+      conversations: updatedConversations,
+      messagesByConv: {
+        ...store.messagesByConv,
+        [conversationId]: nextMessages,
+      },
+    });
+
+    return nextMessages;
+  }
+
   async markConversationRead(conversationId: string): Promise<void> {
     const ownerId = this.resolveOwner(conversationId);
     const store = await loadStore(ownerId);
@@ -431,7 +478,11 @@ export class MockChatService implements IChatService {
     let replyText =
       MOCK_REPLY_POOL[existingMessages.length % MOCK_REPLY_POOL.length];
 
-    if (lower === '__image__') {
+    if (lower === '__view_once__') {
+      replyText = 'Haha nice one-time snap! 👀';
+    } else if (lower === '__image_hd__') {
+      replyText = 'Wah HD photo eka patta crisp ne! 🔥';
+    } else if (lower === '__image__') {
       replyText = 'Patta photo ekak ne! 😍';
     } else if (lower === '__voice__') {
       replyText = 'Voice note eka ahuwa machan, ela! 🎧';
