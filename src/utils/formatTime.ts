@@ -26,7 +26,9 @@ export function formatConversationTimestamp(isoDate?: string): string {
     date.getDate()
   ).getTime();
 
-  const diffDays = Math.round((startOfToday - startOfTarget) / (1000 * 60 * 60 * 24));
+  const diffDays = Math.round(
+    (startOfToday - startOfTarget) / (1000 * 60 * 60 * 24)
+  );
 
   if (diffDays === 0) {
     return formatMessageTime(isoDate);
@@ -50,4 +52,11 @@ export function formatBackupTimestamp(isoDate: string | null): string {
     day: 'numeric',
     year: 'numeric',
   })} at ${formatMessageTime(isoDate)}`;
+}
+
+export function formatDurationSeconds(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
 }

@@ -7,15 +7,32 @@ import {
   buildSeedConversations,
   buildSeedMessages,
 } from '@/services/mockData';
+import { formatDurationSeconds } from '@/utils/formatTime';
 import type {
   BackupFrequency,
   BackupInfo,
   Conversation,
   ConversationPreview,
+  DeleteMessageMode,
   Message,
-  MessageReplyRef,
+  SendMessageOptions,
   User,
 } from '@/types/chat';
+
+export function getMessagePreviewText(message?: Message): string | undefined {
+  if (!message) return undefined;
+  if (message.isDeletedForEveryone) {
+    return '🚫 This message was deleted';
+  }
+  if (message.kind === 'image' || message.imageUri) {
+    return message.text ? `📷 ${message.text}` : '📷 Photo';
+  }
+  if (message.kind === 'voice' || message.voiceNote) {
+    const dur = formatDurationSeconds(message.voiceNote?.durationSeconds ?? 1);
+    return `🎤 Voice message (${dur})`;
+  }
+  return message.text;
+}
 
 const conversationsKey = (userId: string) => `chime.mock.conversations.${userId}.v1`;
 const messagesKey = (userId: string) => `chime.mock.messages.${userId}.v1`;
@@ -226,33 +243,40 @@ export class MockChatService implements IChatService {
   async sendMessage(
     conversationId: string,
     senderId: string,
-    text: string,
-    replyTo?: MessageReplyRef
+    options: SendMessageOptions
   ): Promise<Message> {
-    const trimmed = text.trim();
-    if (!trimmed) {
+    const trimmed = (options.text ?? '').trim();
+    const hasImage = Boolean(options.imageUri);
+    const hasVoice = Boolean(options.voiceNote);
+
+    if (!trimmed && !hasImage && !hasVoice) {
       throw new Error('Cannot send an empty message.');
     }
 
     this.activeOwnerId = senderId;
     const store = await loadStore(senderId);
 
+    const kind = hasVoice ? 'voice' : hasImage ? 'image' : 'text';
     const newMessage: Message = {
       id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       conversationId,
       senderId,
+      kind,
       text: trimmed,
+      ...(options.imageUri ? { imageUri: options.imageUri } : {}),
+      ...(options.voiceNote ? { voiceNote: options.voiceNote } : {}),
       createdAt: new Date().toISOString(),
       status: 'delivered',
-      ...(replyTo ? { replyTo } : {}),
+      ...(options.replyTo ? { replyTo: options.replyTo } : {}),
     };
 
+    const previewText = getMessagePreviewText(newMessage);
     const existingMessages = store.messagesByConv[conversationId] ?? [];
     const updatedConversations = store.conversations.map((conv) =>
       conv.id === conversationId
         ? {
             ...conv,
-            lastMessageText: trimmed,
+            lastMessageText: previewText,
             lastMessageAt: newMessage.createdAt,
             lastMessageSenderId: senderId,
             unreadCount: 0,
@@ -308,19 +332,54 @@ export class MockChatService implements IChatService {
 
   async deleteMessage(
     conversationId: string,
-    messageId: string
+    messageId: string,
+    mode: DeleteMessageMode
   ): Promise<Message[]> {
     const ownerId = this.resolveOwner(conversationId);
     const store = await loadStore(ownerId);
     const existingMessages = store.messagesByConv[conversationId] ?? [];
-    const nextMessages = existingMessages.filter((msg) => msg.id !== messageId);
+
+    let nextMessages: Message[];
+    if (mode === 'for_everyone') {
+      nextMessages = existingMessages.map((msg) => {
+        if (msg.id === messageId) {
+          return {
+            id: msg.id,
+            conversationId: msg.conversationId,
+            senderId: msg.senderId,
+            kind: 'text',
+            text: '',
+            createdAt: msg.createdAt,
+            status: msg.status,
+            isDeletedForEveryone: true,
+          };
+        }
+        if (msg.replyTo?.messageId === messageId) {
+          return {
+            ...msg,
+            replyTo: {
+              ...msg.replyTo,
+              text: 'This message was deleted',
+            },
+          };
+        }
+        return msg;
+      });
+    } else {
+      nextMessages = existingMessages.filter((msg) => msg.id !== messageId);
+    }
+
     const newest = nextMessages[nextMessages.length - 1];
+    const newestPreview =
+      newest?.isDeletedForEveryone && newest.senderId === ownerId
+        ? '🚫 You deleted this message'
+        : getMessagePreviewText(newest);
 
     const updatedConversations = store.conversations.map((conv) =>
       conv.id === conversationId
         ? {
             ...conv,
-            lastMessageText: newest?.text,
+            lastMessageText: newestPreview,
             lastMessageAt: newest?.createdAt,
             lastMessageSenderId: newest?.senderId,
           }
@@ -362,17 +421,25 @@ export class MockChatService implements IChatService {
   async generateMockReply(
     conversationId: string,
     peerId: string,
-    userText: string
+    userPrompt: string
   ): Promise<Message | null> {
     const ownerId = this.resolveOwner(conversationId);
     const store = await loadStore(ownerId);
     const existingMessages = store.messagesByConv[conversationId] ?? [];
 
-    const lower = userText.toLowerCase();
+    const lower = userPrompt.toLowerCase();
     let replyText =
       MOCK_REPLY_POOL[existingMessages.length % MOCK_REPLY_POOL.length];
 
-    if (lower.includes('hi') || lower.includes('hello') || lower.includes('hey')) {
+    if (lower === '__image__') {
+      replyText = 'Patta photo ekak ne! 😍';
+    } else if (lower === '__voice__') {
+      replyText = 'Voice note eka ahuwa machan, ela! 🎧';
+    } else if (
+      lower.includes('hi') ||
+      lower.includes('hello') ||
+      lower.includes('hey')
+    ) {
       replyText = 'Hey! Kohomada machan? 😊';
     } else if (lower.includes('kohomada')) {
       replyText = 'Hodai machan! Oya mokada karanne me dawas wala?';

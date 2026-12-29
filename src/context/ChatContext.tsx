@@ -9,13 +9,14 @@ import React, {
 } from 'react';
 
 import { useAuth } from '@/context/AuthContext';
-import { chatService } from '@/services/mockChatService';
+import { chatService, getMessagePreviewText } from '@/services/mockChatService';
 import type {
   BackupFrequency,
   BackupInfo,
   ConversationPreview,
+  DeleteMessageMode,
   Message,
-  MessageReplyRef,
+  SendMessageOptions,
   User,
 } from '@/types/chat';
 
@@ -32,15 +33,18 @@ interface ChatContextValue {
   startChatWithUser: (peerId: string) => Promise<ConversationPreview>;
   sendMessage: (
     conversationId: string,
-    text: string,
-    replyTo?: MessageReplyRef
+    options: SendMessageOptions
   ) => Promise<void>;
   toggleReaction: (
     conversationId: string,
     messageId: string,
     emoji: string
   ) => Promise<void>;
-  deleteMessage: (conversationId: string, messageId: string) => Promise<void>;
+  deleteMessage: (
+    conversationId: string,
+    messageId: string,
+    mode: DeleteMessageMode
+  ) => Promise<void>;
   markConversationRead: (conversationId: string) => Promise<void>;
   refreshBackupInfo: () => Promise<void>;
   connectGoogleAccount: (googleEmail: string) => Promise<BackupInfo>;
@@ -184,17 +188,17 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   );
 
   const sendMessage = useCallback(
-    async (conversationId: string, text: string, replyTo?: MessageReplyRef) => {
+    async (conversationId: string, options: SendMessageOptions) => {
       if (!user) return;
-      const trimmed = text.trim();
-      if (!trimmed) return;
+      const trimmed = (options.text ?? '').trim();
+      if (!trimmed && !options.imageUri && !options.voiceNote) return;
 
-      const sent = await chatService.sendMessage(
-        conversationId,
-        user.id,
-        trimmed,
-        replyTo
-      );
+      const sent = await chatService.sendMessage(conversationId, user.id, {
+        ...options,
+        text: trimmed,
+      });
+
+      const previewText = getMessagePreviewText(sent);
 
       setMessagesByConversation((prev) => ({
         ...prev,
@@ -208,7 +212,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
                 ...item,
                 conversation: {
                   ...item.conversation,
-                  lastMessageText: sent.text,
+                  lastMessageText: previewText,
                   lastMessageAt: sent.createdAt,
                   lastMessageSenderId: user.id,
                   unreadCount: 0,
@@ -232,6 +236,12 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       );
       if (!targetPreview) return;
 
+      const replyPrompt = options.voiceNote
+        ? '__voice__'
+        : options.imageUri && !trimmed
+          ? '__image__'
+          : trimmed;
+
       const typingTimer = setTimeout(() => {
         setTypingConversationIds((prev) => ({ ...prev, [conversationId]: true }));
       }, 450);
@@ -240,7 +250,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         const reply = await chatService.generateMockReply(
           conversationId,
           targetPreview.peer.id,
-          trimmed
+          replyPrompt
         );
         setTypingConversationIds((prev) => ({ ...prev, [conversationId]: false }));
         if (!reply) return;
@@ -282,11 +292,16 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   );
 
   const deleteMessage = useCallback(
-    async (conversationId: string, messageId: string) => {
+    async (
+      conversationId: string,
+      messageId: string,
+      mode: DeleteMessageMode
+    ) => {
       if (!user) return;
       const updatedMessages = await chatService.deleteMessage(
         conversationId,
-        messageId
+        messageId,
+        mode
       );
       setMessagesByConversation((prev) => ({
         ...prev,

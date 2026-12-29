@@ -1,6 +1,15 @@
 export type MessageStatus = 'sending' | 'sent' | 'delivered' | 'read';
 
+export type MessageKind = 'text' | 'image' | 'voice';
+
+export type DeleteMessageMode = 'for_me' | 'for_everyone';
+
 export type BackupFrequency = 'off' | 'daily' | 'weekly' | 'monthly';
+
+export interface VoiceNoteData {
+  durationSeconds: number;
+  waveform: number[];
+}
 
 export interface MessageReplyRef {
   messageId: string;
@@ -12,6 +21,13 @@ export interface MessageReplyRef {
 export interface MessageReaction {
   emoji: string;
   userId: string;
+}
+
+export interface SendMessageOptions {
+  text?: string;
+  imageUri?: string;
+  voiceNote?: VoiceNoteData;
+  replyTo?: MessageReplyRef;
 }
 
 export interface PrivacySettings {
@@ -65,11 +81,15 @@ export interface Message {
   id: string;
   conversationId: string;
   senderId: string;
+  kind?: MessageKind;
   text: string;
+  imageUri?: string;
+  voiceNote?: VoiceNoteData;
   createdAt: string; // ISO timestamp
   status: MessageStatus;
   replyTo?: MessageReplyRef;
   reactions?: MessageReaction[];
+  isDeletedForEveryone?: boolean;
 }
 
 export interface Conversation {

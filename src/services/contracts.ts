@@ -2,10 +2,11 @@ import type {
   BackupFrequency,
   BackupInfo,
   ConversationPreview,
+  DeleteMessageMode,
   Message,
-  MessageReplyRef,
   PrivacySettings,
   ProfileUpdateInput,
+  SendMessageOptions,
   SignInInput,
   SignUpInput,
   User,
@@ -40,8 +41,7 @@ export interface IChatService {
   sendMessage(
     conversationId: string,
     senderId: string,
-    text: string,
-    replyTo?: MessageReplyRef
+    options: SendMessageOptions
   ): Promise<Message>;
   toggleReaction(
     conversationId: string,
@@ -49,12 +49,16 @@ export interface IChatService {
     userId: string,
     emoji: string
   ): Promise<Message[]>;
-  deleteMessage(conversationId: string, messageId: string): Promise<Message[]>;
+  deleteMessage(
+    conversationId: string,
+    messageId: string,
+    mode: DeleteMessageMode
+  ): Promise<Message[]>;
   markConversationRead(conversationId: string): Promise<void>;
   generateMockReply(
     conversationId: string,
     peerId: string,
-    userText: string
+    userPrompt: string
   ): Promise<Message | null>;
   getBackupInfo(currentUserId: string): Promise<BackupInfo>;
   connectGoogleAccount(

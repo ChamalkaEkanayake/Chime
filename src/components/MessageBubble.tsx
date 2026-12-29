@@ -1,8 +1,9 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { VoiceNotePlayer } from '@/components/VoiceNotePlayer';
 import { radii, spacing } from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
 import type { Message } from '@/types/chat';
@@ -16,6 +17,7 @@ interface MessageBubbleProps {
   readReceiptsEnabled?: boolean;
   onReact: (message: Message, emoji: string) => void;
   onOpenActions: (message: Message) => void;
+  onOpenImage: (imageUri: string) => void;
 }
 
 interface GroupedReaction {
@@ -32,6 +34,7 @@ export function MessageBubble({
   readReceiptsEnabled = true,
   onReact,
   onOpenActions,
+  onOpenImage,
 }: MessageBubbleProps) {
   const { colors } = useTheme();
   const timeText = formatMessageTime(message.createdAt);
@@ -131,6 +134,62 @@ export function MessageBubble({
     </View>
   ) : null;
 
+  const isDeleted = Boolean(message.isDeletedForEveryone);
+
+  const mediaContent = isDeleted ? (
+    <View style={styles.deletedRow}>
+      <Ionicons
+        name="ban-outline"
+        size={14}
+        color={isMine ? 'rgba(255, 255, 255, 0.8)' : colors.textMuted}
+      />
+      <Text
+        style={[
+          styles.deletedText,
+          { color: isMine ? 'rgba(255, 255, 255, 0.88)' : colors.textMuted },
+        ]}
+      >
+        {isMine ? 'You deleted this message' : 'This message was deleted'}
+      </Text>
+    </View>
+  ) : (
+    <>
+      {message.imageUri && (
+        <Pressable
+          onPress={() => {
+            if (message.imageUri) onOpenImage(message.imageUri);
+          }}
+          style={({ pressed }) => [
+            styles.imageWrap,
+            { opacity: pressed ? 0.9 : 1 },
+          ]}
+        >
+          <Image
+            source={{ uri: message.imageUri }}
+            resizeMode="cover"
+            style={styles.attachedImage}
+          />
+        </Pressable>
+      )}
+
+      {message.voiceNote && (
+        <VoiceNotePlayer voiceNote={message.voiceNote} isMine={isMine} />
+      )}
+
+      {Boolean(message.text) && (
+        <Text
+          style={[
+            styles.text,
+            Boolean(message.imageUri) && styles.captionSpacing,
+            { color: isMine ? colors.bubbleSentText : colors.bubbleReceivedText },
+          ]}
+        >
+          {message.text}
+        </Text>
+      )}
+    </>
+  );
+
   const reactionsRow =
     groupedReactions.length > 0 ? (
       <View
@@ -194,23 +253,25 @@ export function MessageBubble({
             style={[styles.bubble, styles.bubbleMine]}
           >
             {messageHeader}
-            {quoteBlock}
-            <Text style={[styles.text, { color: colors.bubbleSentText }]}>
-              {message.text}
-            </Text>
+            {!isDeleted && quoteBlock}
+            {mediaContent}
             <View style={styles.metaRow}>
               <Text style={[styles.time, { color: colors.bubbleSentMeta }]}>
                 {timeText}
               </Text>
-              <Ionicons
-                name={message.status === 'sent' ? 'checkmark' : 'checkmark-done'}
-                size={14}
-                color={
-                  readReceiptsEnabled && message.status === 'read'
-                    ? '#FFF6D6'
-                    : colors.bubbleSentMeta
-                }
-              />
+              {!isDeleted && (
+                <Ionicons
+                  name={
+                    message.status === 'sent' ? 'checkmark' : 'checkmark-done'
+                  }
+                  size={14}
+                  color={
+                    readReceiptsEnabled && message.status === 'read'
+                      ? '#FFF6D6'
+                      : colors.bubbleSentMeta
+                  }
+                />
+              )}
             </View>
           </LinearGradient>
         ) : (
@@ -225,10 +286,8 @@ export function MessageBubble({
             ]}
           >
             {messageHeader}
-            {quoteBlock}
-            <Text style={[styles.text, { color: colors.bubbleReceivedText }]}>
-              {message.text}
-            </Text>
+            {!isDeleted && quoteBlock}
+            {mediaContent}
             <View style={styles.metaRow}>
               <Text style={[styles.time, { color: colors.bubbleReceivedMeta }]}>
                 {timeText}
@@ -255,7 +314,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   bubblePressable: {
-    maxWidth: '80%',
+    maxWidth: '82%',
     minWidth: 120,
   },
   bubble: {
@@ -305,6 +364,29 @@ const styles = StyleSheet.create({
   quoteText: {
     fontSize: 12,
     lineHeight: 16,
+  },
+  imageWrap: {
+    borderRadius: radii.md,
+    overflow: 'hidden',
+    marginTop: 2,
+  },
+  attachedImage: {
+    width: 230,
+    height: 175,
+    borderRadius: radii.md,
+  },
+  captionSpacing: {
+    marginTop: 6,
+  },
+  deletedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 2,
+  },
+  deletedText: {
+    fontSize: 14,
+    fontStyle: 'italic',
   },
   text: {
     fontSize: 15,
