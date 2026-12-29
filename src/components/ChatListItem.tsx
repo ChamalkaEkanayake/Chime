@@ -52,7 +52,7 @@ export function ChatListItem({
       <Avatar
         name={peer.displayName}
         color={peer.avatarColor}
-        size={50}
+        size={42}
         isOnline={peer.isOnline}
       />
 
@@ -149,14 +149,14 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 13,
-    gap: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
+    gap: 10,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   content: {
     flex: 1,
-    gap: 4,
+    gap: 3,
   },
   topRow: {
     flexDirection: 'row',
@@ -168,15 +168,15 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
   },
   name: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontSize: 14,
+    fontWeight: '600',
     flexShrink: 1,
   },
   time: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '500',
   },
   bottomRow: {
@@ -195,7 +195,7 @@ const styles = StyleSheet.create({
   },
   preview: {
     flex: 1,
-    fontSize: 14,
+    fontSize: 13,
   },
   badgesRow: {
     flexDirection: 'row',
@@ -203,15 +203,15 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   unreadBadge: {
-    minWidth: 22,
-    height: 22,
+    minWidth: 19,
+    height: 19,
     borderRadius: radii.full,
-    paddingHorizontal: 6,
+    paddingHorizontal: 5,
     alignItems: 'center',
     justifyContent: 'center',
   },
   unreadText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
   },
 });

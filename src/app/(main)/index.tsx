@@ -18,7 +18,6 @@ import { ChatActionsModal } from '@/components/ChatActionsModal';
 import { ChatListItem } from '@/components/ChatListItem';
 import { ChatThread } from '@/components/ChatThread';
 import { NewChatModal } from '@/components/NewChatModal';
-import { ThemeToggle } from '@/components/ThemeToggle';
 import { radii, spacing } from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useChat } from '@/context/ChatContext';
@@ -155,28 +154,6 @@ export default function ChatsHomeScreen() {
 
             <View style={styles.headerActions}>
               <Pressable
-                onPress={() => setNewChatOpen(true)}
-                accessibilityRole="button"
-                accessibilityLabel="Start new chat"
-                style={({ pressed }) => [
-                  styles.iconBtn,
-                  {
-                    backgroundColor: colors.primarySoft,
-                    borderColor: colors.border,
-                    opacity: pressed ? 0.75 : 1,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name="create-outline"
-                  size={18}
-                  color={colors.primary}
-                />
-              </Pressable>
-
-              <ThemeToggle compact />
-
-              <Pressable
                 onPress={() => router.push('/profile')}
                 accessibilityRole="button"
                 accessibilityLabel="Profile and settings"
@@ -282,7 +259,9 @@ export default function ChatsHomeScreen() {
               />
             )}
             contentContainerStyle={
-              filteredConversations.length === 0 ? styles.emptyList : undefined
+              filteredConversations.length === 0
+                ? styles.emptyList
+                : styles.listContent
             }
             ListEmptyComponent={
               <View style={styles.emptyState}>
@@ -320,6 +299,26 @@ export default function ChatsHomeScreen() {
               </View>
             }
           />
+
+          {/* Bottom-Right Floating New Chat Button */}
+          <Pressable
+            onPress={() => setNewChatOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Start new chat"
+            style={({ pressed }) => [
+              styles.fabWrap,
+              { opacity: pressed ? 0.86 : 1 },
+            ]}
+          >
+            <LinearGradient
+              colors={[colors.peachStart, colors.peachEnd]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.fab}
+            >
+              <Ionicons name="add" size={26} color="#FFFFFF" />
+            </LinearGradient>
+          </Pressable>
         </View>
 
         {/* Desktop / PC Browser Right Pane */}
@@ -438,6 +437,7 @@ const styles = StyleSheet.create({
   },
   sidebar: {
     flex: 1,
+    position: 'relative',
   },
   sidebarSplit: {
     flex: 0,
@@ -525,6 +525,27 @@ const styles = StyleSheet.create({
     fontSize: 14,
     outlineStyle: 'none',
   } as object,
+  listContent: {
+    paddingBottom: 88,
+  },
+  fabWrap: {
+    position: 'absolute',
+    right: 18,
+    bottom: 18,
+    borderRadius: radii.full,
+    shadowColor: '#3B211A',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.22,
+    shadowRadius: 8,
+    elevation: 6,
+  },
+  fab: {
+    width: 54,
+    height: 54,
+    borderRadius: radii.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   emptyList: {
     flexGrow: 1,
   },
