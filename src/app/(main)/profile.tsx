@@ -462,6 +462,7 @@ export default function ProfileScreen() {
               <Avatar
                 name={user.displayName}
                 color={user.avatarColor}
+                imageUri={user.avatarUri}
                 size={46}
                 isOnline={privacy.showOnlineStatus}
               />
@@ -722,22 +723,27 @@ export default function ProfileScreen() {
 
                     <View style={styles.heroBody}>
                       <View style={styles.heroTopRow}>
-                        <View
-                          style={[
+                        <Pressable
+                          onPress={() => setEditOpen(true)}
+                          accessibilityRole="button"
+                          accessibilityLabel="Change profile picture"
+                          style={({ pressed }) => [
                             styles.avatarRing,
                             {
                               backgroundColor: colors.surface,
                               borderColor: colors.surface,
+                              opacity: pressed ? 0.88 : 1,
                             },
                           ]}
                         >
                           <Avatar
                             name={user.displayName}
                             color={user.avatarColor}
+                            imageUri={user.avatarUri}
                             size={74}
                             isOnline={privacy.showOnlineStatus}
                           />
-                        </View>
+                        </Pressable>
 
                         <View style={styles.heroActions}>
                           <Pressable

@@ -165,6 +165,12 @@ export class MockAuthService implements IAuthService {
       throw new Error(`@${username} is already taken.`);
     }
 
+    const resolveNextAvatarUri = (current?: string): string | undefined => {
+      if (input.avatarUri === null) return undefined;
+      if (input.avatarUri !== undefined) return input.avatarUri;
+      return current;
+    };
+
     const currentSession = await this.getCurrentUser();
     let updatedUser: User | null = null;
 
@@ -176,6 +182,7 @@ export class MockAuthService implements IAuthService {
         username,
         bio,
         avatarColor: input.avatarColor ?? acc.user.avatarColor,
+        avatarUri: resolveNextAvatarUri(acc.user.avatarUri),
       });
       return { ...acc, user: updatedUser };
     });
@@ -190,6 +197,7 @@ export class MockAuthService implements IAuthService {
         username,
         bio,
         avatarColor: input.avatarColor ?? currentSession.avatarColor,
+        avatarUri: resolveNextAvatarUri(currentSession.avatarUri),
       });
     } else {
       await writeAccounts(nextAccounts);
