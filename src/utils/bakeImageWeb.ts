@@ -100,12 +100,10 @@ export async function bakeImageEditsOnWeb(
   });
 }
 
-/**
- * Resizes and compresses a picked gallery image on Web into a durable JPEG data URI
- * so it persists cleanly in AsyncStorage across browser reloads without hitting quota.
- */
-export async function prepareWallpaperUriOnWeb(
-  imageUri: string
+async function resizeImageOnWeb(
+  imageUri: string,
+  maxEdge: number,
+  quality: number
 ): Promise<string> {
   if (Platform.OS !== 'web' || typeof document === 'undefined') {
     return imageUri;
@@ -115,7 +113,6 @@ export async function prepareWallpaperUriOnWeb(
     const img = new window.Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => {
-      const maxEdge = 1440;
       const scale = Math.min(1, maxEdge / Math.max(img.width, img.height));
       const canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(img.width * scale));
@@ -129,7 +126,7 @@ export async function prepareWallpaperUriOnWeb(
 
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       try {
-        resolve(canvas.toDataURL('image/jpeg', 0.8));
+        resolve(canvas.toDataURL('image/jpeg', quality));
       } catch {
         resolve(imageUri);
       }
@@ -137,4 +134,21 @@ export async function prepareWallpaperUriOnWeb(
     img.onerror = () => resolve(imageUri);
     img.src = imageUri;
   });
+}
+
+/**
+ * Resizes and compresses a picked gallery image on Web into a durable JPEG data URI
+ * so it persists cleanly in AsyncStorage across browser reloads without hitting quota.
+ */
+export async function prepareWallpaperUriOnWeb(
+  imageUri: string
+): Promise<string> {
+  return resizeImageOnWeb(imageUri, 1440, 0.8);
+}
+
+/**
+ * Resizes and compresses a picked profile picture on Web into a compact JPEG data URI.
+ */
+export async function prepareAvatarUriOnWeb(imageUri: string): Promise<string> {
+  return resizeImageOnWeb(imageUri, 420, 0.85);
 }

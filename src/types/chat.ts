@@ -94,6 +94,7 @@ export interface ProfileUpdateInput {
   username: string;
   bio: string;
   avatarColor?: string;
+  avatarUri?: string | null;
 }
 
 export interface BackupInfo {
@@ -112,6 +113,7 @@ export interface User {
   displayName: string;
   username: string; // without leading @
   avatarColor: string;
+  avatarUri?: string;
   bio?: string;
   isOnline?: boolean;
   lastSeen?: string;

@@ -1,11 +1,12 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, Text, View } from 'react-native';
 
 import { useTheme } from '@/context/ThemeContext';
 
 interface AvatarProps {
   name: string;
   color: string;
+  imageUri?: string;
   size?: number;
   isOnline?: boolean;
 }
@@ -17,7 +18,13 @@ function getInitials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-export function Avatar({ name, color, size = 46, isOnline }: AvatarProps) {
+export function Avatar({
+  name,
+  color,
+  imageUri,
+  size = 46,
+  isOnline,
+}: AvatarProps) {
   const { colors } = useTheme();
   const dotSize = Math.max(10, Math.round(size * 0.26));
 
@@ -34,9 +41,21 @@ export function Avatar({ name, color, size = 46, isOnline }: AvatarProps) {
           },
         ]}
       >
-        <Text style={[styles.initials, { fontSize: Math.round(size * 0.36) }]}>
-          {getInitials(name)}
-        </Text>
+        {imageUri ? (
+          <Image
+            source={{ uri: imageUri }}
+            resizeMode="cover"
+            style={{
+              width: size,
+              height: size,
+              borderRadius: size / 2,
+            }}
+          />
+        ) : (
+          <Text style={[styles.initials, { fontSize: Math.round(size * 0.36) }]}>
+            {getInitials(name)}
+          </Text>
+        )}
       </View>
       {isOnline && (
         <View

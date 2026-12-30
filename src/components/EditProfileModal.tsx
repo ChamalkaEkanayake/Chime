@@ -1,9 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,6 +16,7 @@ import {
 } from 'react-native';
 
 import { Avatar } from '@/components/Avatar';
+import { WebCameraModal } from '@/components/WebCameraModal';
 import {
   getGlassTokens,
   glassShadow,
@@ -25,6 +29,7 @@ import {
 import { useTheme } from '@/context/ThemeContext';
 import { AVATAR_PALETTE } from '@/services/mockData';
 import type { ProfileUpdateInput, User } from '@/types/chat';
+import { prepareAvatarUriOnWeb } from '@/utils/bakeImageWeb';
 
 interface EditProfileModalProps {
   visible: boolean;
@@ -45,11 +50,83 @@ export function EditProfileModal({
   const [username, setUsername] = useState(user.username);
   const [bio, setBio] = useState(user.bio ?? '');
   const [avatarColor, setAvatarColor] = useState(user.avatarColor);
+  const [avatarUri, setAvatarUri] = useState<string | null>(
+    user.avatarUri ?? null
+  );
+  const [webCameraOpen, setWebCameraOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const handleUsernameChange = (value: string) => {
     setUsername(value.replace(/^@+/, '').replace(/\s+/g, '').toLowerCase());
+  };
+
+  const handlePickAvatarPhoto = async () => {
+    if (Platform.OS !== 'web') {
+      const permission =
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert(
+          'Permission required',
+          'Please allow photo library access to choose a profile picture.'
+        );
+        return;
+      }
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.85,
+    });
+
+    const asset = result.assets?.[0];
+    if (!result.canceled && asset?.uri) {
+      const finalUri =
+        Platform.OS === 'web'
+          ? await prepareAvatarUriOnWeb(asset.uri)
+          : asset.uri;
+      setAvatarUri(finalUri);
+    }
+  };
+
+  const handleTakeAvatarPhoto = async () => {
+    if (Platform.OS === 'web') {
+      if (
+        typeof navigator !== 'undefined' &&
+        navigator.mediaDevices &&
+        typeof navigator.mediaDevices.getUserMedia === 'function'
+      ) {
+        setWebCameraOpen(true);
+        return;
+      }
+    } else {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert(
+          'Camera permission required',
+          'Please allow camera access to take a profile picture.'
+        );
+        return;
+      }
+    }
+
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ['images'],
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.85,
+    });
+
+    const asset = result.assets?.[0];
+    if (!result.canceled && asset?.uri) {
+      const finalUri =
+        Platform.OS === 'web'
+          ? await prepareAvatarUriOnWeb(asset.uri)
+          : asset.uri;
+      setAvatarUri(finalUri);
+    }
   };
 
   const handleSave = async () => {
@@ -61,6 +138,7 @@ export function EditProfileModal({
         username,
         bio,
         avatarColor,
+        avatarUri,
       });
       onClose();
     } catch (err) {
@@ -120,11 +198,107 @@ export function EditProfileModal({
             keyboardShouldPersistTaps="handled"
           >
             <View style={styles.avatarPreview}>
-              <Avatar
-                name={displayName || user.displayName}
-                color={avatarColor}
-                size={76}
-              />
+              <Pressable
+                onPress={() => void handlePickAvatarPhoto()}
+                accessibilityRole="button"
+                accessibilityLabel="Change profile picture"
+                style={({ pressed }) => [
+                  styles.avatarTapWrap,
+                  { opacity: pressed ? 0.85 : 1 },
+                ]}
+              >
+                <Avatar
+                  name={displayName || user.displayName}
+                  color={avatarColor}
+                  imageUri={avatarUri ?? undefined}
+                  size={86}
+                />
+                <View
+                  style={[
+                    styles.avatarBadge,
+                    {
+                      backgroundColor: colors.primary,
+                      borderColor: colors.surface,
+                    },
+                  ]}
+                >
+                  <Ionicons name="camera" size={14} color="#FFFFFF" />
+                </View>
+              </Pressable>
+
+              <View style={styles.photoActionsRow}>
+                <Pressable
+                  onPress={() => void handlePickAvatarPhoto()}
+                  style={({ pressed }) => [
+                    styles.photoActionPill,
+                    glassWebSubtleBlur,
+                    {
+                      backgroundColor: glass.pillActiveBg,
+                      borderColor: glass.pillActiveBorder,
+                      opacity: pressed ? 0.78 : 1,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="images-outline"
+                    size={14}
+                    color={colors.primary}
+                  />
+                  <Text
+                    style={[styles.photoActionText, { color: colors.primary }]}
+                  >
+                    {avatarUri ? 'Change Photo' : 'Add Photo'}
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => void handleTakeAvatarPhoto()}
+                  style={({ pressed }) => [
+                    styles.photoActionPill,
+                    glassWebSubtleBlur,
+                    {
+                      backgroundColor: glass.pillBg,
+                      borderColor: glass.cardBorder,
+                      opacity: pressed ? 0.78 : 1,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="camera-outline"
+                    size={14}
+                    color={colors.text}
+                  />
+                  <Text style={[styles.photoActionText, { color: colors.text }]}>
+                    Camera
+                  </Text>
+                </Pressable>
+
+                {avatarUri && (
+                  <Pressable
+                    onPress={() => setAvatarUri(null)}
+                    style={({ pressed }) => [
+                      styles.photoActionPill,
+                      {
+                        backgroundColor: colors.dangerSoft,
+                        borderColor: 'transparent',
+                        opacity: pressed ? 0.78 : 1,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name="trash-outline"
+                      size={14}
+                      color={colors.danger}
+                    />
+                    <Text
+                      style={[styles.photoActionText, { color: colors.danger }]}
+                    >
+                      Remove
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
+
               <View style={styles.paletteRow}>
                 {AVATAR_PALETTE.map((swatch) => {
                   const selected = swatch === avatarColor;
@@ -297,6 +471,16 @@ export function EditProfileModal({
           </View>
         </View>
       </View>
+      <WebCameraModal
+        visible={webCameraOpen}
+        onClose={() => setWebCameraOpen(false)}
+        onCapture={(capturedDraft) => {
+          void prepareAvatarUriOnWeb(capturedDraft.uri).then(setAvatarUri);
+        }}
+        onFallbackPicker={() => {
+          void handlePickAvatarPhoto();
+        }}
+      />
     </Modal>
   );
 }
@@ -336,6 +520,40 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.md,
     marginBottom: spacing.xs,
+  },
+  avatarTapWrap: {
+    position: 'relative',
+  },
+  avatarBadge: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 28,
+    height: 28,
+    borderRadius: radii.full,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  photoActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: spacing.xs,
+  },
+  photoActionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: radii.full,
+    borderWidth: 1,
+  },
+  photoActionText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   paletteRow: {
     flexDirection: 'row',
