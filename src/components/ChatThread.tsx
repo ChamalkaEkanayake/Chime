@@ -178,8 +178,8 @@ export function ChatThread({
     };
   }, []);
 
-  const resolveSenderName = (senderId: string) =>
-    senderId === user?.id ? 'You' : preview.peer.displayName;
+  const resolveSenderName = (senderId: string, fallbackName?: string) =>
+    senderId === user?.id ? 'You' : fallbackName ?? preview.peer.displayName;
 
   const canSendText = Boolean(draft.trim());
 
@@ -295,7 +295,7 @@ export function ChatThread({
     setReplyingTo({
       messageId: message.id,
       senderId: message.senderId,
-      senderName: resolveSenderName(message.senderId),
+      senderName: resolveSenderName(message.senderId, message.senderName),
       text: getMessagePreviewText(message) ?? message.text,
     });
     inputRef.current?.focus();
@@ -333,11 +333,17 @@ export function ChatThread({
     }
   };
 
-  const statusText = isTyping
-    ? 'typing...'
-    : preview.peer.isOnline
-      ? `@${preview.peer.username} • online`
-      : `@${preview.peer.username} • last seen ${preview.peer.lastSeen ?? 'recently'}`;
+  const statusText = preview.conversation.isBroadcast
+    ? preview.peer.bio ?? 'Broadcast list'
+    : preview.conversation.isGroup
+      ? isTyping
+        ? 'someone is typing...'
+        : preview.peer.bio ?? 'Group chat'
+      : isTyping
+        ? 'typing...'
+        : preview.peer.isOnline
+          ? `@${preview.peer.username} • online`
+          : `@${preview.peer.username} • last seen ${preview.peer.lastSeen ?? 'recently'}`;
 
   return (
     <KeyboardAvoidingView
@@ -509,7 +515,7 @@ export function ChatThread({
                   senderLabel={
                     item.senderId === user?.id
                       ? 'You'
-                      : preview.peer.displayName.split(' ')[0]
+                      : item.senderName ?? preview.peer.displayName.split(' ')[0]
                   }
                   currentUserId={user?.id ?? ''}
                   readReceiptsEnabled={user?.privacy?.readReceipts ?? true}
@@ -894,7 +900,12 @@ export function ChatThread({
         message={actionMessage}
         currentUserId={user?.id ?? ''}
         senderName={
-          actionMessage ? resolveSenderName(actionMessage.senderId) : ''
+          actionMessage
+            ? resolveSenderName(
+                actionMessage.senderId,
+                actionMessage.senderName
+              )
+            : ''
         }
         onClose={() => setActionMessage(null)}
         onReact={(emoji) => {

@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useId } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, Path, Pattern, Rect } from 'react-native-svg';
 
 import type { ChatWallpaperId } from '@/constants/theme';
@@ -8,10 +8,11 @@ import { useTheme } from '@/context/ThemeContext';
 
 interface ChatWallpaperProps {
   wallpaperId?: ChatWallpaperId;
+  customUri?: string;
 }
 
-export function ChatWallpaper({ wallpaperId }: ChatWallpaperProps) {
-  const { isDark, wallpaper } = useTheme();
+export function ChatWallpaper({ wallpaperId, customUri }: ChatWallpaperProps) {
+  const { isDark, wallpaper, customWallpapers, wallpaperDim } = useTheme();
   const rawId = useId();
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
   const activeId = wallpaperId ?? wallpaper;
@@ -19,6 +20,41 @@ export function ChatWallpaper({ wallpaperId }: ChatWallpaperProps) {
   const subtleCanvasTint = isDark
     ? 'rgba(23, 18, 16, 0.48)'
     : 'rgba(255, 250, 246, 0.42)';
+
+  if (activeId.startsWith('custom_')) {
+    const matchedUri =
+      customUri ?? customWallpapers.find((item) => item.id === activeId)?.uri;
+    if (matchedUri) {
+      const scrimOpacity =
+        wallpaperDim === 'clear'
+          ? isDark
+            ? 0.2
+            : 0.06
+          : wallpaperDim === 'deep'
+            ? isDark
+              ? 0.56
+              : 0.42
+            : isDark
+              ? 0.36
+              : 0.2;
+
+      return (
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <Image
+            source={{ uri: matchedUri }}
+            resizeMode="cover"
+            style={StyleSheet.absoluteFill}
+          />
+          <View
+            style={[
+              StyleSheet.absoluteFill,
+              { backgroundColor: `rgba(16, 11, 10, ${scrimOpacity})` },
+            ]}
+          />
+        </View>
+      );
+    }
+  }
 
   if (activeId === 'peach_glow') {
     return (

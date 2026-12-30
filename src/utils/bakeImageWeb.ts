@@ -99,3 +99,42 @@ export async function bakeImageEditsOnWeb(
     img.src = imageUri;
   });
 }
+
+/**
+ * Resizes and compresses a picked gallery image on Web into a durable JPEG data URI
+ * so it persists cleanly in AsyncStorage across browser reloads without hitting quota.
+ */
+export async function prepareWallpaperUriOnWeb(
+  imageUri: string
+): Promise<string> {
+  if (Platform.OS !== 'web' || typeof document === 'undefined') {
+    return imageUri;
+  }
+
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const maxEdge = 1440;
+      const scale = Math.min(1, maxEdge / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        resolve(imageUri);
+        return;
+      }
+
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      try {
+        resolve(canvas.toDataURL('image/jpeg', 0.8));
+      } catch {
+        resolve(imageUri);
+      }
+    };
+    img.onerror = () => resolve(imageUri);
+    img.src = imageUri;
+  });
+}

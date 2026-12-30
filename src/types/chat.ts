@@ -104,6 +104,7 @@ export interface Message {
   id: string;
   conversationId: string;
   senderId: string;
+  senderName?: string;
   kind?: MessageKind;
   text: string;
   imageUri?: string;
@@ -130,6 +131,10 @@ export interface StarredMessageItem {
 export interface Conversation {
   id: string;
   participantIds: string[];
+  isGroup?: boolean;
+  isBroadcast?: boolean;
+  groupName?: string;
+  groupColor?: string;
   lastMessageText?: string;
   lastMessageAt?: string;
   lastMessageSenderId?: string;

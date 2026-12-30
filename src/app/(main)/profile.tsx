@@ -1,10 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Platform,
   Pressable,
   ScrollView,
@@ -23,12 +25,19 @@ import { EditProfileModal } from '@/components/EditProfileModal';
 import { GoogleAccountModal } from '@/components/GoogleAccountModal';
 import { LiquidBackdrop } from '@/components/LiquidBackdrop';
 import { ThemeToggle } from '@/components/ThemeToggle';
-import { CHAT_WALLPAPERS, getGlassTokens, radii, spacing } from '@/constants/theme';
+import {
+  CHAT_WALLPAPERS,
+  getGlassTokens,
+  radii,
+  spacing,
+  type WallpaperDimLevel,
+} from '@/constants/theme';
 import { useAuth } from '@/context/AuthContext';
 import { useChat } from '@/context/ChatContext';
 import { useTheme } from '@/context/ThemeContext';
 import { DEFAULT_PRIVACY_SETTINGS } from '@/services/mockAuthService';
 import type { BackupFrequency, PrivacySettings } from '@/types/chat';
+import { prepareWallpaperUriOnWeb } from '@/utils/bakeImageWeb';
 import { formatBackupTimestamp } from '@/utils/formatTime';
 
 const APP_PREFS_KEY = 'chime.mock.app_prefs.v1';
@@ -109,7 +118,19 @@ export default function ProfileScreen() {
   const { width } = useWindowDimensions();
   const isDesktop = width >= DESKTOP_BREAKPOINT;
 
-  const { colors, isDark, mode, setTheme, wallpaper, setWallpaper } = useTheme();
+  const {
+    colors,
+    isDark,
+    mode,
+    setTheme,
+    wallpaper,
+    customWallpapers,
+    wallpaperDim,
+    setWallpaper,
+    addCustomWallpaper,
+    removeCustomWallpaper,
+    setWallpaperDim,
+  } = useTheme();
   const glass = getGlassTokens(isDark);
   const webGlassBlur =
     Platform.OS === 'web'
@@ -155,6 +176,7 @@ export default function ProfileScreen() {
   const [googleModalOpen, setGoogleModalOpen] = useState(false);
   const [blockModalOpen, setBlockModalOpen] = useState(false);
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
+  const [importingWallpaper, setImportingWallpaper] = useState(false);
   const [prefs, setPrefs] = useState<AppPreferences>(DEFAULT_APP_PREFS);
 
   useEffect(() => {
@@ -225,6 +247,53 @@ export default function ProfileScreen() {
       AsyncStorage.setItem(APP_PREFS_KEY, JSON.stringify(next)).catch(() => {});
       return next;
     });
+  };
+
+  const activeWallpaperLabel =
+    CHAT_WALLPAPERS.find((w) => w.id === wallpaper)?.label ??
+    customWallpapers.find((w) => w.id === wallpaper)?.label ??
+    'Classic';
+
+  const handleImportWallpaper = async () => {
+    if (importingWallpaper) return;
+    setImportingWallpaper(true);
+    try {
+      if (Platform.OS !== 'web') {
+        const permission =
+          await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permission.granted) {
+          Alert.alert(
+            'Permission required',
+            'Please allow photo library access to import a custom chat wallpaper.'
+          );
+          return;
+        }
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        quality: 0.88,
+      });
+
+      const asset = result.assets?.[0];
+      if (result.canceled || !asset?.uri) return;
+
+      const finalUri =
+        Platform.OS === 'web'
+          ? await prepareWallpaperUriOnWeb(asset.uri)
+          : asset.uri;
+
+      const rawName = asset.fileName?.replace(/\.[^.]+$/, '').trim();
+      const label =
+        rawName && rawName.length > 0 && rawName.length <= 22
+          ? rawName
+          : `My Photo ${customWallpapers.length + 1}`;
+
+      addCustomWallpaper(finalUri, label);
+    } finally {
+      setImportingWallpaper(false);
+    }
   };
 
   const handleBackupNow = async () => {
@@ -1063,8 +1132,7 @@ export default function ProfileScreen() {
                         ]}
                       >
                         {mode === 'dark' ? 'Dark Espresso' : 'Light Peach'} •{' '}
-                        {CHAT_WALLPAPERS.find((w) => w.id === wallpaper)
-                          ?.label ?? 'Classic'}
+                        {activeWallpaperLabel}
                       </Text>
                     </View>
 
@@ -1198,26 +1266,219 @@ export default function ProfileScreen() {
                     />
 
                     <View style={styles.wallpaperHeaderRow}>
-                      <Text
-                        style={[
-                          styles.cardSectionHeading,
-                          { color: colors.textSecondary },
+                      <View style={styles.wallpaperHeaderLeft}>
+                        <Text
+                          style={[
+                            styles.cardSectionHeading,
+                            { color: colors.textSecondary },
+                          ]}
+                        >
+                          CHAT WALLPAPER
+                        </Text>
+                        <Text
+                          style={[
+                            styles.wallpaperActiveName,
+                            { color: colors.primary },
+                          ]}
+                        >
+                          • {activeWallpaperLabel}
+                        </Text>
+                      </View>
+                      <Pressable
+                        onPress={() => void handleImportWallpaper()}
+                        disabled={importingWallpaper}
+                        accessibilityRole="button"
+                        accessibilityLabel="Import wallpaper from device gallery"
+                        style={({ pressed }) => [
+                          styles.importGalleryPill,
+                          webSubtleBlur,
+                          {
+                            backgroundColor: glass.pillActiveBg,
+                            borderColor: glass.pillActiveBorder,
+                            opacity: importingWallpaper || pressed ? 0.78 : 1,
+                          },
                         ]}
                       >
-                        CHAT WALLPAPER
-                      </Text>
-                      <Text
-                        style={[
-                          styles.wallpaperActiveName,
-                          { color: colors.primary },
-                        ]}
-                      >
-                        {CHAT_WALLPAPERS.find((w) => w.id === wallpaper)
-                          ?.label ?? 'Classic'}
-                      </Text>
+                        {importingWallpaper ? (
+                          <ActivityIndicator
+                            size="small"
+                            color={colors.primary}
+                          />
+                        ) : (
+                          <Ionicons
+                            name="images-outline"
+                            size={14}
+                            color={colors.primary}
+                          />
+                        )}
+                        <Text
+                          style={[
+                            styles.importGalleryText,
+                            { color: colors.primary },
+                          ]}
+                        >
+                          {importingWallpaper ? 'Importing...' : 'From Gallery'}
+                        </Text>
+                      </Pressable>
                     </View>
 
                     <View style={styles.wallpaperGrid}>
+                      {/* Add From Gallery Tile */}
+                      <Pressable
+                        onPress={() => void handleImportWallpaper()}
+                        disabled={importingWallpaper}
+                        style={({ pressed }) => [
+                          styles.wallpaperTile,
+                          !isDesktop && styles.wallpaperTileMobile,
+                          styles.wallpaperImportTile,
+                          webSubtleBlur,
+                          {
+                            borderColor: glass.pillActiveBorder,
+                            backgroundColor: glass.elevatedBg,
+                            opacity: importingWallpaper || pressed ? 0.8 : 1,
+                          },
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.wallpaperPreviewBox,
+                            styles.wallpaperImportPreview,
+                            { backgroundColor: glass.pillActiveBg },
+                          ]}
+                        >
+                          {importingWallpaper ? (
+                            <ActivityIndicator
+                              size="small"
+                              color={colors.primary}
+                            />
+                          ) : (
+                            <Ionicons
+                              name="add-circle-outline"
+                              size={26}
+                              color={colors.primary}
+                            />
+                          )}
+                        </View>
+                        <View style={styles.wallpaperMeta}>
+                          <Text
+                            numberOfLines={1}
+                            style={[
+                              styles.wallpaperLabel,
+                              { color: colors.primary },
+                            ]}
+                          >
+                            Add Wallpaper
+                          </Text>
+                          <Text
+                            numberOfLines={1}
+                            style={[
+                              styles.wallpaperSub,
+                              { color: colors.textSecondary },
+                            ]}
+                          >
+                            Device gallery
+                          </Text>
+                        </View>
+                      </Pressable>
+
+                      {/* User Imported Wallpapers */}
+                      {customWallpapers.map((custom) => {
+                        const selected = wallpaper === custom.id;
+                        return (
+                          <Pressable
+                            key={custom.id}
+                            onPress={() => setWallpaper(custom.id)}
+                            style={({ pressed }) => [
+                              styles.wallpaperTile,
+                              !isDesktop && styles.wallpaperTileMobile,
+                              {
+                                borderColor: selected
+                                  ? colors.primary
+                                  : colors.border,
+                                borderWidth: selected ? 2 : 1,
+                                backgroundColor: colors.surface,
+                                opacity: pressed ? 0.85 : 1,
+                              },
+                            ]}
+                          >
+                            <View style={styles.wallpaperPreviewBox}>
+                              <ChatWallpaper
+                                wallpaperId={custom.id}
+                                customUri={custom.uri}
+                              />
+                              <View style={styles.miniBubblesWrap}>
+                                <View
+                                  style={[
+                                    styles.miniBubblePeer,
+                                    { backgroundColor: colors.bubbleReceived },
+                                  ]}
+                                />
+                                <View
+                                  style={[
+                                    styles.miniBubbleMine,
+                                    { backgroundColor: colors.primary },
+                                  ]}
+                                />
+                              </View>
+                              <Pressable
+                                onPress={(e) => {
+                                  e.stopPropagation?.();
+                                  removeCustomWallpaper(custom.id);
+                                }}
+                                hitSlop={6}
+                                accessibilityRole="button"
+                                accessibilityLabel={`Remove ${custom.label}`}
+                                style={({ pressed }) => [
+                                  styles.wallpaperRemoveBtn,
+                                  { opacity: pressed ? 0.7 : 1 },
+                                ]}
+                              >
+                                <Ionicons
+                                  name="close"
+                                  size={11}
+                                  color="#FFFFFF"
+                                />
+                              </Pressable>
+                              {selected && (
+                                <View
+                                  style={[
+                                    styles.wallpaperCheck,
+                                    { backgroundColor: colors.primary },
+                                  ]}
+                                >
+                                  <Ionicons
+                                    name="checkmark"
+                                    size={11}
+                                    color="#FFFFFF"
+                                  />
+                                </View>
+                              )}
+                            </View>
+                            <View style={styles.wallpaperMeta}>
+                              <Text
+                                numberOfLines={1}
+                                style={[
+                                  styles.wallpaperLabel,
+                                  { color: colors.text },
+                                ]}
+                              >
+                                {custom.label}
+                              </Text>
+                              <Text
+                                numberOfLines={1}
+                                style={[
+                                  styles.wallpaperSub,
+                                  { color: colors.textSecondary },
+                                ]}
+                              >
+                                Custom gallery
+                              </Text>
+                            </View>
+                          </Pressable>
+                        );
+                      })}
+
+                      {/* Built-in Presets */}
                       {CHAT_WALLPAPERS.map((wp) => {
                         const selected = wallpaper === wp.id;
                         return (
@@ -1292,6 +1553,66 @@ export default function ProfileScreen() {
                         );
                       })}
                     </View>
+
+                    {wallpaper.startsWith('custom_') && (
+                      <View
+                        style={[
+                          styles.dimmingSection,
+                          { borderTopColor: colors.divider },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.cardSectionHeading,
+                            { color: colors.textSecondary },
+                          ]}
+                        >
+                          PHOTO READABILITY DIMMING
+                        </Text>
+                        <View style={styles.dimmingPillsRow}>
+                          {(
+                            [
+                              { id: 'clear', label: 'Clear' },
+                              { id: 'balanced', label: 'Balanced' },
+                              { id: 'deep', label: 'Deep' },
+                            ] as { id: WallpaperDimLevel; label: string }[]
+                          ).map((opt) => {
+                            const selected = wallpaperDim === opt.id;
+                            return (
+                              <Pressable
+                                key={opt.id}
+                                onPress={() => setWallpaperDim(opt.id)}
+                                style={[
+                                  styles.dimmingPill,
+                                  webSubtleBlur,
+                                  {
+                                    backgroundColor: selected
+                                      ? glass.pillActiveBg
+                                      : glass.pillBg,
+                                    borderColor: selected
+                                      ? glass.pillActiveBorder
+                                      : glass.cardBorder,
+                                  },
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.dimmingPillText,
+                                    {
+                                      color: selected
+                                        ? colors.primary
+                                        : colors.textSecondary,
+                                    },
+                                  ]}
+                                >
+                                  {opt.label}
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </View>
+                    )}
                   </View>
                 </View>
               )}
@@ -2307,6 +2628,26 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
+  },
+  wallpaperHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  importGalleryPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: radii.full,
+    borderWidth: 1,
+  },
+  importGalleryText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   wallpaperActiveName: {
     fontSize: 12,
@@ -2328,11 +2669,50 @@ const styles = StyleSheet.create({
     width: '47%',
     minWidth: 120,
   },
+  wallpaperImportTile: {
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+  },
+  wallpaperImportPreview: {
+    alignItems: 'center',
+  },
   wallpaperPreviewBox: {
     height: 64,
     position: 'relative',
     justifyContent: 'center',
     paddingHorizontal: 8,
+  },
+  wallpaperRemoveBtn: {
+    position: 'absolute',
+    top: 6,
+    left: 6,
+    width: 18,
+    height: 18,
+    borderRadius: radii.full,
+    backgroundColor: 'rgba(0, 0, 0, 0.56)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dimmingSection: {
+    paddingTop: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    gap: spacing.sm,
+  },
+  dimmingPillsRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  dimmingPill: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: radii.full,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dimmingPillText: {
+    fontSize: 12,
+    fontWeight: '700',
   },
   miniBubblesWrap: {
     gap: 5,

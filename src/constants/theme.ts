@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 
 export type ThemeMode = 'light' | 'dark';
 
-export type ChatWallpaperId =
+export type PresetWallpaperId =
   | 'default'
   | 'peach_glow'
   | 'warm_sunset'
@@ -10,8 +10,21 @@ export type ChatWallpaperId =
   | 'soft_grid'
   | 'diagonal_waves';
 
+export type CustomWallpaperId = `custom_${string}`;
+
+export type ChatWallpaperId = PresetWallpaperId | CustomWallpaperId;
+
+export type WallpaperDimLevel = 'clear' | 'balanced' | 'deep';
+
+export interface CustomWallpaper {
+  id: CustomWallpaperId;
+  uri: string;
+  label: string;
+  createdAt: string;
+}
+
 export interface ChatWallpaperOption {
-  id: ChatWallpaperId;
+  id: PresetWallpaperId;
   label: string;
   subtitle: string;
 }
