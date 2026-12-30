@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { IChatService } from '@/services/contracts';
 import {
+  AVATAR_PALETTE,
   MOCK_REPLY_POOL,
   SEED_DIRECTORY_USERS,
   buildSeedConversations,
@@ -152,14 +153,55 @@ function sortPreviews(previews: ConversationPreview[]): ConversationPreview[] {
   });
 }
 
+function resolveConversationPeer(
+  conversation: Conversation,
+  currentUserId: string
+): User | undefined {
+  if (conversation.isGroup || conversation.isBroadcast) {
+    const memberIds = conversation.participantIds.filter(
+      (id) => id !== currentUserId
+    );
+    const memberNames = memberIds
+      .map(
+        (id) =>
+          SEED_DIRECTORY_USERS.find((u) => u.id === id)?.displayName.split(
+            ' '
+          )[0]
+      )
+      .filter((name): name is string => Boolean(name));
+
+    const kindLabel = conversation.isBroadcast ? 'Broadcast list' : 'Group';
+    const bioSummary =
+      memberNames.length > 0
+        ? `${memberIds.length} ${conversation.isBroadcast ? 'recipients' : 'members'} • ${memberNames.join(', ')}`
+        : kindLabel;
+
+    return {
+      id: conversation.id,
+      email: conversation.isBroadcast ? 'broadcast@chime.lk' : 'group@chime.lk',
+      displayName:
+        conversation.groupName?.trim() ||
+        (memberNames.length > 0 ? memberNames.join(', ') : kindLabel),
+      username: conversation.isBroadcast
+        ? `${memberIds.length} recipients`
+        : `${memberIds.length + 1} members`,
+      avatarColor: conversation.groupColor ?? '#FA7A58',
+      bio: bioSummary,
+      isOnline: !conversation.isBroadcast,
+    };
+  }
+
+  const peerId = getPeerId(conversation, currentUserId);
+  return SEED_DIRECTORY_USERS.find((u) => u.id === peerId);
+}
+
 function buildPreviews(
   store: ChatStore,
   currentUserId: string
 ): ConversationPreview[] {
   const previews: ConversationPreview[] = [];
   for (const conversation of store.conversations) {
-    const peerId = getPeerId(conversation, currentUserId);
-    const peer = SEED_DIRECTORY_USERS.find((u) => u.id === peerId);
+    const peer = resolveConversationPeer(conversation, currentUserId);
     if (peer) {
       previews.push({ conversation, peer });
     }
@@ -249,6 +291,106 @@ export class MockChatService implements IChatService {
     return { conversation: newConversation, peer };
   }
 
+  async createGroupConversation(
+    currentUserId: string,
+    name: string,
+    memberIds: string[]
+  ): Promise<ConversationPreview> {
+    this.activeOwnerId = currentUserId;
+    const uniqueMembers = Array.from(
+      new Set(memberIds.filter((id) => id !== currentUserId))
+    );
+    if (uniqueMembers.length === 0) {
+      throw new Error('Select at least 1 contact for the group.');
+    }
+    const cleanName = name.trim() || 'Chime Group';
+    const store = await loadStore(currentUserId);
+    const now = new Date().toISOString();
+    const convId = `group-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const color =
+      AVATAR_PALETTE[store.conversations.length % AVATAR_PALETTE.length];
+
+    const newConversation: Conversation = {
+      id: convId,
+      participantIds: [currentUserId, ...uniqueMembers],
+      isGroup: true,
+      groupName: cleanName,
+      groupColor: color,
+      lastMessageText: `Group "${cleanName}" created`,
+      lastMessageAt: now,
+      lastMessageSenderId: currentUserId,
+      unreadCount: 0,
+    };
+
+    const peer = resolveConversationPeer(newConversation, currentUserId)!;
+    const nextStore: ChatStore = {
+      conversations: [newConversation, ...store.conversations],
+      messagesByConv: {
+        ...store.messagesByConv,
+        [convId]: [],
+      },
+    };
+    await saveStore(currentUserId, nextStore);
+    return { conversation: newConversation, peer };
+  }
+
+  async createBroadcastList(
+    currentUserId: string,
+    name: string,
+    recipientIds: string[]
+  ): Promise<ConversationPreview> {
+    this.activeOwnerId = currentUserId;
+    const uniqueRecipients = Array.from(
+      new Set(recipientIds.filter((id) => id !== currentUserId))
+    );
+    if (uniqueRecipients.length === 0) {
+      throw new Error('Select at least 1 recipient for the broadcast list.');
+    }
+
+    const recipientNames = uniqueRecipients
+      .map(
+        (id) =>
+          SEED_DIRECTORY_USERS.find((u) => u.id === id)?.displayName.split(
+            ' '
+          )[0]
+      )
+      .filter((n): n is string => Boolean(n));
+
+    const cleanName =
+      name.trim() ||
+      (recipientNames.length > 0
+        ? recipientNames.join(', ')
+        : `Broadcast (${uniqueRecipients.length})`);
+
+    const store = await loadStore(currentUserId);
+    const now = new Date().toISOString();
+    const convId = `broadcast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const color = '#E67E5A';
+
+    const newConversation: Conversation = {
+      id: convId,
+      participantIds: [currentUserId, ...uniqueRecipients],
+      isBroadcast: true,
+      groupName: cleanName,
+      groupColor: color,
+      lastMessageText: `Broadcast to ${uniqueRecipients.length} contacts`,
+      lastMessageAt: now,
+      lastMessageSenderId: currentUserId,
+      unreadCount: 0,
+    };
+
+    const peer = resolveConversationPeer(newConversation, currentUserId)!;
+    const nextStore: ChatStore = {
+      conversations: [newConversation, ...store.conversations],
+      messagesByConv: {
+        ...store.messagesByConv,
+        [convId]: [],
+      },
+    };
+    await saveStore(currentUserId, nextStore);
+    return { conversation: newConversation, peer };
+  }
+
   async listMessages(conversationId: string): Promise<Message[]> {
     const ownerId = this.resolveOwner(conversationId);
     const store = await loadStore(ownerId);
@@ -289,8 +431,10 @@ export class MockChatService implements IChatService {
     };
 
     const previewText = getMessagePreviewText(newMessage);
+    const targetConv = store.conversations.find((c) => c.id === conversationId);
     const existingMessages = store.messagesByConv[conversationId] ?? [];
-    const updatedConversations = store.conversations.map((conv) =>
+
+    let nextConversations = store.conversations.map((conv) =>
       conv.id === conversationId
         ? {
             ...conv,
@@ -301,13 +445,56 @@ export class MockChatService implements IChatService {
           }
         : conv
     );
+    const nextMessagesByConv: Record<string, Message[]> = {
+      ...store.messagesByConv,
+      [conversationId]: [...existingMessages, newMessage],
+    };
+
+    // Broadcast announcements also deliver a copy to each recipient's 1-on-1 chat
+    if (targetConv?.isBroadcast) {
+      const recipientIds = targetConv.participantIds.filter(
+        (id) => id !== senderId
+      );
+      for (const peerId of recipientIds) {
+        let directConv = nextConversations.find(
+          (c) =>
+            !c.isGroup &&
+            !c.isBroadcast &&
+            c.participantIds.includes(senderId) &&
+            c.participantIds.includes(peerId)
+        );
+        if (!directConv) {
+          directConv = {
+            id: `conv-${senderId}-${peerId}`,
+            participantIds: [senderId, peerId],
+            unreadCount: 0,
+          };
+          nextConversations = [directConv, ...nextConversations];
+        }
+        const directCopy: Message = {
+          ...newMessage,
+          id: `${newMessage.id}-${peerId}`,
+          conversationId: directConv.id,
+        };
+        const directMsgs = nextMessagesByConv[directConv.id] ?? [];
+        nextMessagesByConv[directConv.id] = [...directMsgs, directCopy];
+        nextConversations = nextConversations.map((c) =>
+          c.id === directConv.id
+            ? {
+                ...c,
+                lastMessageText: previewText,
+                lastMessageAt: newMessage.createdAt,
+                lastMessageSenderId: senderId,
+                unreadCount: 0,
+              }
+            : c
+        );
+      }
+    }
 
     await saveStore(senderId, {
-      conversations: updatedConversations,
-      messagesByConv: {
-        ...store.messagesByConv,
-        [conversationId]: [...existingMessages, newMessage],
-      },
+      conversations: nextConversations,
+      messagesByConv: nextMessagesByConv,
     });
 
     return newMessage;
@@ -385,8 +572,7 @@ export class MockChatService implements IChatService {
     const results: StarredMessageItem[] = [];
 
     for (const conversation of store.conversations) {
-      const peerId = getPeerId(conversation, currentUserId);
-      const peer = SEED_DIRECTORY_USERS.find((u) => u.id === peerId);
+      const peer = resolveConversationPeer(conversation, currentUserId);
       if (!peer) continue;
 
       const msgs = store.messagesByConv[conversation.id] ?? [];
@@ -540,6 +726,21 @@ export class MockChatService implements IChatService {
     }
   }
 
+  async markAllConversationsRead(
+    currentUserId: string
+  ): Promise<ConversationPreview[]> {
+    this.activeOwnerId = currentUserId;
+    const store = await loadStore(currentUserId);
+    const nextStore: ChatStore = {
+      ...store,
+      conversations: store.conversations.map((conv) =>
+        conv.unreadCount > 0 ? { ...conv, unreadCount: 0 } : conv
+      ),
+    };
+    await saveStore(currentUserId, nextStore);
+    return buildPreviews(nextStore, currentUserId);
+  }
+
   private async updateConversationFlag(
     currentUserId: string,
     conversationId: string,
@@ -658,12 +859,29 @@ export class MockChatService implements IChatService {
     userPrompt: string
   ): Promise<Message | null> {
     const ownerId = this.resolveOwner(conversationId);
-    const blocked = await this.listBlockedUserIds(ownerId);
-    if (blocked.includes(peerId)) {
+    const store = await loadStore(ownerId);
+    const targetConv = store.conversations.find((c) => c.id === conversationId);
+    if (targetConv?.isBroadcast) {
       return null;
     }
-    const store = await loadStore(ownerId);
+
     const existingMessages = store.messagesByConv[conversationId] ?? [];
+    let responderId = peerId;
+    let responderFirstName: string | undefined;
+
+    if (targetConv?.isGroup) {
+      const members = targetConv.participantIds.filter((id) => id !== ownerId);
+      if (members.length === 0) return null;
+      responderId = members[existingMessages.length % members.length];
+      responderFirstName = SEED_DIRECTORY_USERS.find(
+        (u) => u.id === responderId
+      )?.displayName.split(' ')[0];
+    } else {
+      const blocked = await this.listBlockedUserIds(ownerId);
+      if (blocked.includes(peerId)) {
+        return null;
+      }
+    }
 
     const lower = userPrompt.toLowerCase();
     let replyText =
@@ -692,7 +910,8 @@ export class MockChatService implements IChatService {
     const reply: Message = {
       id: `msg-${Date.now()}-reply`,
       conversationId,
-      senderId: peerId,
+      senderId: responderId,
+      ...(responderFirstName ? { senderName: responderFirstName } : {}),
       text: replyText,
       createdAt: new Date().toISOString(),
       status: 'delivered',
@@ -706,9 +925,11 @@ export class MockChatService implements IChatService {
       conv.id === conversationId
         ? {
             ...conv,
-            lastMessageText: replyText,
+            lastMessageText: responderFirstName
+              ? `${responderFirstName}: ${replyText}`
+              : replyText,
             lastMessageAt: reply.createdAt,
-            lastMessageSenderId: peerId,
+            lastMessageSenderId: responderId,
           }
         : conv
     );

@@ -32,6 +32,14 @@ interface ChatContextValue {
   refreshConversations: () => Promise<void>;
   loadMessages: (conversationId: string) => Promise<void>;
   startChatWithUser: (peerId: string) => Promise<ConversationPreview>;
+  createGroup: (
+    name: string,
+    memberIds: string[]
+  ) => Promise<ConversationPreview>;
+  createBroadcastList: (
+    name: string,
+    recipientIds: string[]
+  ) => Promise<ConversationPreview>;
   sendMessage: (
     conversationId: string,
     options: SendMessageOptions
@@ -51,6 +59,7 @@ interface ChatContextValue {
     messageId: string
   ) => Promise<void>;
   markConversationRead: (conversationId: string) => Promise<void>;
+  markAllConversationsRead: () => Promise<void>;
   blockedUserIds: string[];
   starredMessages: StarredMessageItem[];
   toggleStarMessage: (
@@ -222,6 +231,46 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     [user]
   );
 
+  const createGroup = useCallback(
+    async (name: string, memberIds: string[]) => {
+      if (!user) {
+        throw new Error('You must be signed in to create a group.');
+      }
+      const preview = await chatService.createGroupConversation(
+        user.id,
+        name,
+        memberIds
+      );
+      setMessagesByConversation((prev) => ({
+        ...prev,
+        [preview.conversation.id]: [],
+      }));
+      setConversations((prev) => [preview, ...prev]);
+      return preview;
+    },
+    [user]
+  );
+
+  const createBroadcastList = useCallback(
+    async (name: string, recipientIds: string[]) => {
+      if (!user) {
+        throw new Error('You must be signed in to create a broadcast list.');
+      }
+      const preview = await chatService.createBroadcastList(
+        user.id,
+        name,
+        recipientIds
+      );
+      setMessagesByConversation((prev) => ({
+        ...prev,
+        [preview.conversation.id]: [],
+      }));
+      setConversations((prev) => [preview, ...prev]);
+      return preview;
+    },
+    [user]
+  );
+
   const sendMessage = useCallback(
     async (conversationId: string, options: SendMessageOptions) => {
       if (!user) return;
@@ -270,6 +319,12 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         (c) => c.conversation.id === conversationId
       );
       if (!targetPreview) return;
+
+      if (targetPreview.conversation.isBroadcast) {
+        const refreshedConvs = await chatService.listConversations(user.id);
+        setConversations(refreshedConvs);
+        return;
+      }
 
       const replyPrompt = options.voiceNote
         ? '__voice__'
@@ -392,6 +447,12 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     },
     [user]
   );
+
+  const markAllConversationsRead = useCallback(async () => {
+    if (!user) return;
+    const next = await chatService.markAllConversationsRead(user.id);
+    setConversations(next);
+  }, [user]);
 
   const togglePinConversation = useCallback(
     async (conversationId: string) => {
@@ -535,11 +596,14 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       refreshConversations,
       loadMessages,
       startChatWithUser,
+      createGroup,
+      createBroadcastList,
       sendMessage,
       toggleReaction,
       deleteMessage,
       markViewOnceOpened,
       markConversationRead,
+      markAllConversationsRead,
       blockedUserIds,
       starredMessages,
       toggleStarMessage,
@@ -566,11 +630,14 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       refreshConversations,
       loadMessages,
       startChatWithUser,
+      createGroup,
+      createBroadcastList,
       sendMessage,
       toggleReaction,
       deleteMessage,
       markViewOnceOpened,
       markConversationRead,
+      markAllConversationsRead,
       blockedUserIds,
       starredMessages,
       toggleStarMessage,

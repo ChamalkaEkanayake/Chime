@@ -1,9 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import React, {
+  type ComponentRef,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   FlatList,
+  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -18,6 +25,10 @@ import { ChatActionsModal } from '@/components/ChatActionsModal';
 import { ChatListItem } from '@/components/ChatListItem';
 import { ChatThread } from '@/components/ChatThread';
 import { ChatWallpaper } from '@/components/ChatWallpaper';
+import {
+  GroupBroadcastModal,
+  type GroupBroadcastMode,
+} from '@/components/GroupBroadcastModal';
 import { LiquidBackdrop } from '@/components/LiquidBackdrop';
 import { NewChatModal } from '@/components/NewChatModal';
 import {
@@ -48,6 +59,9 @@ export default function ChatsHomeScreen() {
     directoryUsers,
     typingConversationIds,
     startChatWithUser,
+    createGroup,
+    createBroadcastList,
+    markAllConversationsRead,
     togglePinConversation,
     toggleMuteConversation,
     toggleArchiveConversation,
@@ -63,6 +77,40 @@ export default function ChatsHomeScreen() {
     null
   );
   const [newChatOpen, setNewChatOpen] = useState(false);
+  const [groupBroadcastMode, setGroupBroadcastMode] =
+    useState<GroupBroadcastMode | null>(null);
+  const [overflowOpen, setOverflowOpen] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [menuAnchor, setMenuAnchor] = useState<{
+    top: number;
+    left: number;
+  } | null>(null);
+  const menuBtnWrapRef = useRef<ComponentRef<typeof View>>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => {
+      setToastMessage(null);
+    }, 2200);
+  };
+
+  const broadcastLists = useMemo(
+    () => conversations.filter((c) => Boolean(c.conversation.isBroadcast)),
+    [conversations]
+  );
+
+  const totalUnreadChats = useMemo(
+    () => conversations.filter((c) => c.conversation.unreadCount > 0).length,
+    [conversations]
+  );
 
   const archivedCount = useMemo(
     () => conversations.filter((c) => Boolean(c.conversation.isArchived)).length,
@@ -110,6 +158,51 @@ export default function ChatsHomeScreen() {
     setNewChatOpen(false);
     const preview = await startChatWithUser(peer.id);
     openConversation(preview);
+  };
+
+  const handleOpenOverflowMenu = () => {
+    const MENU_WIDTH = 188;
+    if (menuBtnWrapRef.current?.measureInWindow) {
+      menuBtnWrapRef.current.measureInWindow((x, y, btnW, btnH) => {
+        if (btnW > 0 && btnH > 0) {
+          setMenuAnchor({
+            top: y + btnH + 8,
+            left: Math.max(
+              12,
+              Math.min(width - MENU_WIDTH - 12, x + btnW - MENU_WIDTH)
+            ),
+          });
+        } else {
+          setMenuAnchor(null);
+        }
+        setOverflowOpen(true);
+      });
+    } else {
+      setMenuAnchor(null);
+      setOverflowOpen(true);
+    }
+  };
+
+  const handleReadAll = async () => {
+    setOverflowOpen(false);
+    if (totalUnreadChats === 0) {
+      showToast('All chats already read');
+      return;
+    }
+    await markAllConversationsRead();
+    showToast('All chats marked as read');
+  };
+
+  const handleCreateGroupOrBroadcast = async (
+    mode: GroupBroadcastMode,
+    name: string,
+    selectedIds: string[]
+  ) => {
+    const created =
+      mode === 'group'
+        ? await createGroup(name, selectedIds)
+        : await createBroadcastList(name, selectedIds);
+    openConversation(created);
   };
 
   if (!user) return null;
@@ -164,25 +257,29 @@ export default function ChatsHomeScreen() {
               </View>
             </Pressable>
 
-            <View style={styles.headerActions}>
+            <View ref={menuBtnWrapRef} collapsable={false} style={styles.headerActions}>
               <Pressable
-                onPress={() => router.push('/profile')}
+                onPress={handleOpenOverflowMenu}
                 accessibilityRole="button"
-                accessibilityLabel="Profile and settings"
+                accessibilityLabel="More options"
                 style={({ pressed }) => [
                   styles.iconBtn,
                   glassWebSubtleBlur,
                   {
-                    backgroundColor: glass.pillBg,
-                    borderColor: glass.cardBorder,
+                    backgroundColor: overflowOpen
+                      ? glass.pillActiveBg
+                      : glass.pillBg,
+                    borderColor: overflowOpen
+                      ? glass.pillActiveBorder
+                      : glass.cardBorder,
                     opacity: pressed ? 0.75 : 1,
                   },
                 ]}
               >
                 <Ionicons
-                  name="person-outline"
+                  name="ellipsis-vertical"
                   size={18}
-                  color={colors.textSecondary}
+                  color={overflowOpen ? colors.primary : colors.textSecondary}
                 />
               </Pressable>
             </View>
@@ -398,6 +495,182 @@ export default function ChatsHomeScreen() {
         )}
       </View>
 
+      <Modal
+        visible={overflowOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setOverflowOpen(false)}
+      >
+        <Pressable
+          onPress={() => setOverflowOpen(false)}
+          style={styles.overflowBackdrop}
+        >
+          <Pressable
+            onPress={() => {}}
+            style={[
+              styles.overflowMenu,
+              glassShadow,
+              glassWebBlur,
+              menuAnchor
+                ? { top: menuAnchor.top, left: menuAnchor.left }
+                : { top: 64, right: 14 },
+              {
+                backgroundColor: glass.modalBg,
+                borderColor: glass.cardBorder,
+              },
+            ]}
+          >
+            <Pressable
+              onPress={() => {
+                setOverflowOpen(false);
+                router.push('/profile');
+              }}
+              accessibilityRole="menuitem"
+              style={({ pressed }) => [
+                styles.overflowItem,
+                {
+                  backgroundColor: pressed ? glass.pillBg : 'transparent',
+                  borderBottomColor: glass.cardBorder,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.overflowIconWrap,
+                  { backgroundColor: glass.pillActiveBg },
+                ]}
+              >
+                <Ionicons
+                  name="person-outline"
+                  size={16}
+                  color={colors.primary}
+                />
+              </View>
+              <View style={styles.overflowTextWrap}>
+                <Text style={[styles.overflowLabel, { color: colors.text }]}>
+                  Profile
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  style={[styles.overflowSub, { color: colors.textSecondary }]}
+                >
+                  @{user.username} • Settings
+                </Text>
+              </View>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                setOverflowOpen(false);
+                setGroupBroadcastMode('group');
+              }}
+              accessibilityRole="menuitem"
+              style={({ pressed }) => [
+                styles.overflowCompactItem,
+                {
+                  backgroundColor: pressed ? glass.pillBg : 'transparent',
+                  borderBottomColor: glass.cardBorder,
+                },
+              ]}
+            >
+              <Text style={[styles.overflowSmallLabel, { color: colors.text }]}>
+                New group
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                setOverflowOpen(false);
+                setGroupBroadcastMode('broadcast');
+              }}
+              accessibilityRole="menuitem"
+              style={({ pressed }) => [
+                styles.overflowCompactItem,
+                {
+                  backgroundColor: pressed ? glass.pillBg : 'transparent',
+                  borderBottomColor: glass.cardBorder,
+                },
+              ]}
+            >
+              <Text style={[styles.overflowSmallLabel, { color: colors.text }]}>
+                Broadcast lists
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                setOverflowOpen(false);
+                router.push('/starred');
+              }}
+              accessibilityRole="menuitem"
+              style={({ pressed }) => [
+                styles.overflowCompactItem,
+                {
+                  backgroundColor: pressed ? glass.pillBg : 'transparent',
+                  borderBottomColor: glass.cardBorder,
+                },
+              ]}
+            >
+              <Text style={[styles.overflowSmallLabel, { color: colors.text }]}>
+                Starred messages
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => void handleReadAll()}
+              accessibilityRole="menuitem"
+              style={({ pressed }) => [
+                styles.overflowCompactItem,
+                styles.overflowItemLast,
+                {
+                  backgroundColor: pressed ? glass.pillBg : 'transparent',
+                },
+              ]}
+            >
+              <Text style={[styles.overflowSmallLabel, { color: colors.text }]}>
+                Read all
+              </Text>
+              {totalUnreadChats > 0 && (
+                <Text
+                  style={[styles.overflowCountText, { color: colors.primary }]}
+                >
+                  {totalUnreadChats}
+                </Text>
+              )}
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {toastMessage && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.toastPill,
+            glassShadow,
+            glassWebBlur,
+            {
+              backgroundColor: glass.modalBg,
+              borderColor: glass.pillActiveBorder,
+            },
+          ]}
+        >
+          <Text style={[styles.toastText, { color: colors.text }]}>
+            {toastMessage}
+          </Text>
+        </View>
+      )}
+
+      <GroupBroadcastModal
+        key={`gb-${groupBroadcastMode ?? 'closed'}`}
+        mode={groupBroadcastMode}
+        users={directoryUsers}
+        existingBroadcasts={broadcastLists}
+        onClose={() => setGroupBroadcastMode(null)}
+        onOpenExisting={(preview) => openConversation(preview)}
+        onCreate={handleCreateGroupOrBroadcast}
+      />
+
       <NewChatModal
         visible={newChatOpen}
         users={directoryUsers}
@@ -500,6 +773,75 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  overflowBackdrop: {
+    flex: 1,
+  },
+  overflowMenu: {
+    position: 'absolute',
+    width: 188,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    overflow: 'hidden',
+    paddingVertical: 2,
+  },
+  overflowItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  overflowCompactItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: spacing.md,
+    paddingVertical: 9,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  overflowItemLast: {
+    borderBottomWidth: 0,
+  },
+  overflowIconWrap: {
+    width: 26,
+    height: 26,
+    borderRadius: radii.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  overflowTextWrap: {
+    flex: 1,
+    gap: 1,
+  },
+  overflowLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  overflowSub: {
+    fontSize: 11,
+  },
+  overflowSmallLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  overflowCountText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  toastPill: {
+    position: 'absolute',
+    bottom: 24,
+    alignSelf: 'center',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 9,
+    borderRadius: radii.full,
+    borderWidth: 1,
+  },
+  toastText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   searchWrap: {
     paddingHorizontal: spacing.lg,

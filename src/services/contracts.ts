@@ -38,6 +38,16 @@ export interface IChatService {
     currentUserId: string,
     peerId: string
   ): Promise<ConversationPreview>;
+  createGroupConversation(
+    currentUserId: string,
+    name: string,
+    memberIds: string[]
+  ): Promise<ConversationPreview>;
+  createBroadcastList(
+    currentUserId: string,
+    name: string,
+    recipientIds: string[]
+  ): Promise<ConversationPreview>;
   listMessages(conversationId: string): Promise<Message[]>;
   sendMessage(
     conversationId: string,
@@ -65,6 +75,9 @@ export interface IChatService {
     messageId: string
   ): Promise<Message[]>;
   markConversationRead(conversationId: string): Promise<void>;
+  markAllConversationsRead(
+    currentUserId: string
+  ): Promise<ConversationPreview[]>;
   togglePinConversation(
     currentUserId: string,
     conversationId: string
