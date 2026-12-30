@@ -1,6 +1,33 @@
 export type MessageStatus = 'sending' | 'sent' | 'delivered' | 'read';
 
-export type MessageKind = 'text' | 'image' | 'voice';
+export type MessageKind =
+  | 'text'
+  | 'image'
+  | 'voice'
+  | 'location'
+  | 'contact'
+  | 'document';
+
+export interface LocationData {
+  name: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+}
+
+export interface SharedContactData {
+  displayName: string;
+  username: string;
+  email?: string;
+  avatarColor: string;
+}
+
+export interface DocumentAttachmentData {
+  name: string;
+  sizeBytes?: number;
+  mimeType?: string;
+  uri: string;
+}
 
 export type DeleteMessageMode = 'for_me' | 'for_everyone';
 
@@ -50,6 +77,9 @@ export interface SendMessageOptions {
   isHD?: boolean;
   isViewOnce?: boolean;
   voiceNote?: VoiceNoteData;
+  location?: LocationData;
+  contact?: SharedContactData;
+  document?: DocumentAttachmentData;
   replyTo?: MessageReplyRef;
 }
 
@@ -113,6 +143,9 @@ export interface Message {
   isViewOnce?: boolean;
   viewOnceOpened?: boolean;
   voiceNote?: VoiceNoteData;
+  location?: LocationData;
+  contact?: SharedContactData;
+  document?: DocumentAttachmentData;
   createdAt: string; // ISO timestamp
   status: MessageStatus;
   replyTo?: MessageReplyRef;

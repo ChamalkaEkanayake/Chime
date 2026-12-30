@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
+import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, {
@@ -23,6 +24,7 @@ import {
   type TextInputKeyPressEvent,
 } from 'react-native';
 
+import { AttachmentModal } from '@/components/AttachmentModal';
 import { Avatar } from '@/components/Avatar';
 import { ChatWallpaper } from '@/components/ChatWallpaper';
 import { ContactInfoModal } from '@/components/ContactInfoModal';
@@ -34,6 +36,7 @@ import {
 import { ImageOverlayLayer } from '@/components/ImageOverlayLayer';
 import { MessageActionsModal } from '@/components/MessageActionsModal';
 import { MessageBubble } from '@/components/MessageBubble';
+import { WebCameraModal } from '@/components/WebCameraModal';
 import {
   getGlassTokens,
   glassShadow,
@@ -50,8 +53,10 @@ import { getMessagePreviewText } from '@/services/mockChatService';
 import type {
   ConversationPreview,
   DeleteMessageMode,
+  LocationData,
   Message,
   MessageReplyRef,
+  SharedContactData,
 } from '@/types/chat';
 import {
   formatDurationSeconds,
@@ -88,6 +93,7 @@ export function ChatThread({
   const glass = getGlassTokens(isDark);
   const { user } = useAuth();
   const {
+    directoryUsers,
     messagesByConversation,
     typingConversationIds,
     blockedUserIds,
@@ -110,6 +116,8 @@ export function ChatThread({
   const [photoDraft, setPhotoDraft] = useState<SelectedPhotoDraft | null>(null);
   const [replyingTo, setReplyingTo] = useState<MessageReplyRef | null>(null);
   const [actionMessage, setActionMessage] = useState<Message | null>(null);
+  const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
+  const [webCameraOpen, setWebCameraOpen] = useState(false);
   const [contactInfoOpen, setContactInfoOpen] = useState(false);
   const [lightboxMessage, setLightboxMessage] = useState<Message | null>(null);
   const [lightboxSize, setLightboxSize] = useState({ width: 320, height: 320 });
@@ -234,6 +242,57 @@ export function ChatThread({
     }
   };
 
+  const handleOpenCamera = async () => {
+    if (Platform.OS === 'web') {
+      if (
+        typeof navigator !== 'undefined' &&
+        navigator.mediaDevices &&
+        typeof navigator.mediaDevices.getUserMedia === 'function'
+      ) {
+        setWebCameraOpen(true);
+        return;
+      }
+      const webFallback = await ImagePicker.launchCameraAsync({
+        mediaTypes: ['images'],
+        allowsEditing: false,
+        quality: 1,
+      });
+      const fallbackAsset = webFallback.assets?.[0];
+      if (!webFallback.canceled && fallbackAsset?.uri) {
+        setPhotoDraft({
+          uri: fallbackAsset.uri,
+          width: fallbackAsset.width || 1200,
+          height: fallbackAsset.height || 900,
+        });
+      }
+      return;
+    }
+
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert(
+        'Camera permission required',
+        'Please allow camera access to take photos in Chime.'
+      );
+      return;
+    }
+
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ['images'],
+      allowsEditing: false,
+      quality: 1,
+    });
+
+    const asset = result.assets?.[0];
+    if (!result.canceled && asset?.uri) {
+      setPhotoDraft({
+        uri: asset.uri,
+        width: asset.width || 1200,
+        height: asset.height || 900,
+      });
+    }
+  };
+
   const handleSendEditedPhoto = async (payload: EditedPhotoPayload) => {
     const replyRef = replyingTo ?? undefined;
     shouldAutoScrollRef.current = true;
@@ -246,6 +305,54 @@ export function ChatThread({
       imageEdits: payload.imageEdits,
       isHD: payload.isHD,
       isViewOnce: payload.isViewOnce,
+      replyTo: replyRef,
+    });
+  };
+
+  const handlePickDocument = async () => {
+    const result = await DocumentPicker.getDocumentAsync({
+      type: '*/*',
+      copyToCacheDirectory: true,
+    });
+    const doc = result.assets?.[0];
+    if (result.canceled || !doc?.uri) return;
+
+    const replyRef = replyingTo ?? undefined;
+    shouldAutoScrollRef.current = true;
+    setScrollAnchorCount(null);
+    setReplyingTo(null);
+
+    await sendMessage(conversationId, {
+      document: {
+        name: doc.name || 'Document',
+        sizeBytes: doc.size,
+        mimeType: doc.mimeType,
+        uri: doc.uri,
+      },
+      replyTo: replyRef,
+    });
+  };
+
+  const handleSendLocation = async (location: LocationData) => {
+    const replyRef = replyingTo ?? undefined;
+    shouldAutoScrollRef.current = true;
+    setScrollAnchorCount(null);
+    setReplyingTo(null);
+
+    await sendMessage(conversationId, {
+      location,
+      replyTo: replyRef,
+    });
+  };
+
+  const handleSendContact = async (contact: SharedContactData) => {
+    const replyRef = replyingTo ?? undefined;
+    shouldAutoScrollRef.current = true;
+    setScrollAnchorCount(null);
+    setReplyingTo(null);
+
+    await sendMessage(conversationId, {
+      contact,
       replyTo: replyRef,
     });
   };
@@ -755,7 +862,7 @@ export function ChatThread({
               end={{ x: 1, y: 1 }}
               style={styles.sendButton}
             >
-              <Ionicons name="send" size={18} color="#FFFFFF" />
+              <Ionicons name="send" size={16} color="#FFFFFF" />
             </LinearGradient>
           </Pressable>
         </View>
@@ -771,9 +878,9 @@ export function ChatThread({
           ]}
         >
           <Pressable
-            onPress={() => void handlePickImage()}
+            onPress={() => void handleOpenCamera()}
             accessibilityRole="button"
-            accessibilityLabel="Attach photo"
+            accessibilityLabel="Open camera"
             style={({ pressed }) => [
               styles.attachBtn,
               glassWebSubtleBlur,
@@ -784,7 +891,7 @@ export function ChatThread({
               },
             ]}
           >
-            <Ionicons name="image-outline" size={20} color={colors.primary} />
+            <Ionicons name="camera-outline" size={18} color={colors.primary} />
           </Pressable>
 
           <View
@@ -805,9 +912,27 @@ export function ChatThread({
               placeholder={`Message ${preview.peer.displayName.split(' ')[0]}...`}
               placeholderTextColor={colors.textMuted}
               multiline
+              numberOfLines={1}
               maxLength={1000}
               style={[styles.input, { color: colors.text }]}
             />
+            <Pressable
+              onPress={() => setAttachmentMenuOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Share attachment"
+              hitSlop={6}
+              style={({ pressed }) => [
+                styles.clipBtn,
+                { opacity: pressed ? 0.65 : 1 },
+              ]}
+            >
+              <Ionicons
+                name="attach"
+                size={20}
+                color={colors.primary}
+                style={styles.clipIcon}
+              />
+            </Pressable>
           </View>
 
           {canSendText ? (
@@ -826,7 +951,7 @@ export function ChatThread({
                 end={{ x: 1, y: 1 }}
                 style={styles.sendButton}
               >
-                <Ionicons name="send" size={18} color="#FFFFFF" />
+                <Ionicons name="send" size={16} color="#FFFFFF" />
               </LinearGradient>
             </Pressable>
           ) : (
@@ -845,12 +970,32 @@ export function ChatThread({
                 end={{ x: 1, y: 1 }}
                 style={styles.sendButton}
               >
-                <Ionicons name="mic" size={20} color="#FFFFFF" />
+                <Ionicons name="mic" size={18} color="#FFFFFF" />
               </LinearGradient>
             </Pressable>
           )}
         </View>
       )}
+
+      {/* Attachment Picker Modal */}
+      <AttachmentModal
+        key={`attach-${attachmentMenuOpen ? 'open' : 'closed'}`}
+        visible={attachmentMenuOpen}
+        users={directoryUsers}
+        onClose={() => setAttachmentMenuOpen(false)}
+        onPickGallery={() => {
+          void handlePickImage();
+        }}
+        onPickDocument={() => {
+          void handlePickDocument();
+        }}
+        onSendLocation={(loc) => {
+          void handleSendLocation(loc);
+        }}
+        onSendContact={(contact) => {
+          void handleSendContact(contact);
+        }}
+      />
 
       {/* Contact Info Modal */}
       <ContactInfoModal
@@ -883,6 +1028,16 @@ export function ChatThread({
         onDeleteChat={() => {
           void deleteConversation(conversationId);
           if (onBack) onBack();
+        }}
+      />
+
+      {/* Web Live Camera Modal */}
+      <WebCameraModal
+        visible={webCameraOpen}
+        onClose={() => setWebCameraOpen(false)}
+        onCapture={(capturedDraft) => setPhotoDraft(capturedDraft)}
+        onFallbackPicker={() => {
+          void handlePickImage();
         }}
       />
 
@@ -1147,19 +1302,19 @@ const styles = StyleSheet.create({
   replyBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 10,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 7,
     borderTopWidth: 1,
-    gap: spacing.md,
+    gap: spacing.sm,
   },
   replyAccent: {
     width: 3,
-    height: 32,
+    height: 28,
     borderRadius: radii.full,
   },
   replyBody: {
     flex: 1,
-    gap: 2,
+    gap: 1,
   },
   replyTitle: {
     fontSize: 12,
@@ -1171,40 +1326,53 @@ const styles = StyleSheet.create({
   composerWrap: {
     flexDirection: 'row',
     alignItems: 'flex-end',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
     borderTopWidth: 1,
-    gap: spacing.sm,
+    gap: 6,
   },
   attachBtn: {
-    width: 42,
-    height: 42,
+    width: 36,
+    height: 36,
     borderRadius: radii.full,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 1,
   },
   inputShell: {
     flex: 1,
-    borderRadius: radii.xl,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    borderRadius: 18,
     borderWidth: 1,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: Platform.OS === 'ios' ? 10 : 8,
-    minHeight: 44,
-    maxHeight: 120,
-    justifyContent: 'center',
+    paddingLeft: 14,
+    paddingRight: 8,
+    paddingVertical: 6,
+    minHeight: 36,
+    maxHeight: 108,
+    gap: 6,
   },
   input: {
-    fontSize: 15,
+    flex: 1,
+    fontSize: 14,
     lineHeight: 20,
-    maxHeight: 100,
+    paddingVertical: 1,
+    maxHeight: 92,
     outlineStyle: 'none',
   } as object,
+  clipBtn: {
+    width: 24,
+    height: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  clipIcon: {
+    transform: [{ rotate: '45deg' }],
+  },
   recordingPill: {
     flex: 1,
-    height: 44,
-    borderRadius: radii.xl,
+    height: 36,
+    borderRadius: 18,
     borderWidth: 1,
     paddingHorizontal: spacing.md,
     flexDirection: 'row',
@@ -1212,14 +1380,14 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   recordDot: {
-    width: 10,
-    height: 10,
+    width: 9,
+    height: 9,
     borderRadius: radii.full,
   },
   recordTimer: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '700',
-    minWidth: 38,
+    minWidth: 36,
   },
   liveWave: {
     flex: 1,
@@ -1233,12 +1401,10 @@ const styles = StyleSheet.create({
     width: 3,
     borderRadius: radii.full,
   },
-  sendWrap: {
-    marginBottom: 1,
-  },
+  sendWrap: {},
   sendButton: {
-    width: 44,
-    height: 44,
+    width: 36,
+    height: 36,
     borderRadius: radii.full,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1248,8 +1414,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
     borderTopWidth: 1,
   },
   blockedText: {

@@ -37,6 +37,15 @@ export function getMessagePreviewText(message?: Message): string | undefined {
     const dur = formatDurationSeconds(message.voiceNote?.durationSeconds ?? 1);
     return `🎤 Voice message (${dur})`;
   }
+  if (message.kind === 'location' || message.location) {
+    return `📍 ${message.location?.name ?? 'Shared location'}`;
+  }
+  if (message.kind === 'contact' || message.contact) {
+    return `👤 ${message.contact?.displayName ?? 'Shared contact'}`;
+  }
+  if (message.kind === 'document' || message.document) {
+    return `📄 ${message.document?.name ?? 'Document'}`;
+  }
   return message.text;
 }
 
@@ -405,15 +414,35 @@ export class MockChatService implements IChatService {
     const trimmed = (options.text ?? '').trim();
     const hasImage = Boolean(options.imageUri);
     const hasVoice = Boolean(options.voiceNote);
+    const hasLocation = Boolean(options.location);
+    const hasContact = Boolean(options.contact);
+    const hasDocument = Boolean(options.document);
 
-    if (!trimmed && !hasImage && !hasVoice) {
+    if (
+      !trimmed &&
+      !hasImage &&
+      !hasVoice &&
+      !hasLocation &&
+      !hasContact &&
+      !hasDocument
+    ) {
       throw new Error('Cannot send an empty message.');
     }
 
     this.activeOwnerId = senderId;
     const store = await loadStore(senderId);
 
-    const kind = hasVoice ? 'voice' : hasImage ? 'image' : 'text';
+    const kind = hasVoice
+      ? 'voice'
+      : hasImage
+        ? 'image'
+        : hasLocation
+          ? 'location'
+          : hasContact
+            ? 'contact'
+            : hasDocument
+              ? 'document'
+              : 'text';
     const newMessage: Message = {
       id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       conversationId,
@@ -425,6 +454,9 @@ export class MockChatService implements IChatService {
       ...(options.isHD ? { isHD: true } : {}),
       ...(options.isViewOnce ? { isViewOnce: true, viewOnceOpened: false } : {}),
       ...(options.voiceNote ? { voiceNote: options.voiceNote } : {}),
+      ...(options.location ? { location: options.location } : {}),
+      ...(options.contact ? { contact: options.contact } : {}),
+      ...(options.document ? { document: options.document } : {}),
       createdAt: new Date().toISOString(),
       status: 'delivered',
       ...(options.replyTo ? { replyTo: options.replyTo } : {}),
@@ -895,6 +927,12 @@ export class MockChatService implements IChatService {
       replyText = 'Patta photo ekak ne! 😍';
     } else if (lower === '__voice__') {
       replyText = 'Voice note eka ahuwa machan, ela! 🎧';
+    } else if (lower === '__location__') {
+      replyText = 'Got the pin! Mama map eken balagannam 📍';
+    } else if (lower === '__contact__') {
+      replyText = 'Thanks! Contact eka save kara gaththa 👍';
+    } else if (lower === '__document__') {
+      replyText = 'Document eka hambuna, check karala kiyannam 📄';
     } else if (
       lower.includes('hi') ||
       lower.includes('hello') ||

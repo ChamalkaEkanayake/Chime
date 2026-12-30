@@ -3,7 +3,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, {
+  type ComponentRef,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -178,6 +184,41 @@ export default function ProfileScreen() {
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
   const [importingWallpaper, setImportingWallpaper] = useState(false);
   const [prefs, setPrefs] = useState<AppPreferences>(DEFAULT_APP_PREFS);
+  const mobileTabsRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const tabItemOffsetsRef = useRef<
+    Record<string, { x: number; width: number }>
+  >({});
+  const tabsMetricsRef = useRef({
+    x: 0,
+    viewportWidth: 0,
+    contentWidth: 0,
+  });
+
+  const scrollMobileTabsBy = (delta: number) => {
+    const { x, viewportWidth, contentWidth } = tabsMetricsRef.current;
+    const maxOffset = Math.max(0, contentWidth - viewportWidth);
+    const nextX = Math.max(0, Math.min(maxOffset, x + delta));
+    if (Math.abs(nextX - x) < 0.5) return;
+    tabsMetricsRef.current.x = nextX;
+    mobileTabsRef.current?.scrollTo({ x: nextX, animated: false });
+  };
+
+  const handleSelectMobileTab = (id: ProfileSectionId) => {
+    setActiveTab(id);
+    const layout = tabItemOffsetsRef.current[id];
+    const { viewportWidth, contentWidth } = tabsMetricsRef.current;
+    if (layout && viewportWidth > 0) {
+      const targetX = Math.max(
+        0,
+        Math.min(
+          Math.max(0, contentWidth - viewportWidth),
+          layout.x - (viewportWidth - layout.width) / 2
+        )
+      );
+      tabsMetricsRef.current.x = targetX;
+      mobileTabsRef.current?.scrollTo({ x: targetX, animated: true });
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -545,6 +586,24 @@ export default function ProfileScreen() {
           {/* Mobile Horizontal Tab Bar */}
           {!isDesktop && (
             <View
+              {...(Platform.OS === 'web'
+                ? ({
+                    onWheel: (evt: {
+                      deltaX?: number;
+                      deltaY?: number;
+                      preventDefault?: () => void;
+                    }) => {
+                      const delta =
+                        Math.abs(evt.deltaY ?? 0) > Math.abs(evt.deltaX ?? 0)
+                          ? (evt.deltaY ?? 0)
+                          : (evt.deltaX ?? 0);
+                      if (delta !== 0) {
+                        evt.preventDefault?.();
+                        scrollMobileTabsBy(delta);
+                      }
+                    },
+                  } as object)
+                : {})}
               style={[
                 styles.mobileTabsWrap,
                 webGlassBlur,
@@ -555,19 +614,37 @@ export default function ProfileScreen() {
               ]}
             >
               <ScrollView
+                ref={mobileTabsRef}
                 horizontal
+                style={styles.mobileTabsScroll}
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.mobileTabsContent}
+                scrollEventThrottle={32}
+                onLayout={(e) => {
+                  tabsMetricsRef.current.viewportWidth =
+                    e.nativeEvent.layout.width;
+                }}
+                onContentSizeChange={(cw) => {
+                  tabsMetricsRef.current.contentWidth = cw;
+                }}
+                onScroll={(e) => {
+                  tabsMetricsRef.current.x = e.nativeEvent.contentOffset.x;
+                }}
               >
                 {PROFILE_SECTIONS.map((sec) => {
                   const selected = activeTab === sec.id;
                   return (
                     <Pressable
                       key={sec.id}
-                      onPress={() => setActiveTab(sec.id)}
+                      onLayout={(e) => {
+                        tabItemOffsetsRef.current[sec.id] = {
+                          x: e.nativeEvent.layout.x,
+                          width: e.nativeEvent.layout.width,
+                        };
+                      }}
+                      onPress={() => handleSelectMobileTab(sec.id)}
                       style={[
                         styles.mobileTabPill,
-                        webSubtleBlur,
                         {
                           backgroundColor: selected
                             ? glass.pillActiveBg
@@ -605,6 +682,7 @@ export default function ProfileScreen() {
           )}
 
           <ScrollView
+            style={styles.mainScroll}
             contentContainerStyle={[
               styles.scrollContent,
               !isDesktop && styles.scrollContentMobile,
@@ -2150,6 +2228,7 @@ const styles = StyleSheet.create({
   },
   workspaceBody: {
     flex: 1,
+    minHeight: 0,
     flexDirection: 'row',
   },
   sidebar: {
@@ -2226,14 +2305,22 @@ const styles = StyleSheet.create({
   },
   mainPane: {
     flex: 1,
+    minHeight: 0,
+  },
+  mainScroll: {
+    flex: 1,
   },
   mobileTabsWrap: {
     borderBottomWidth: 1,
+  },
+  mobileTabsScroll: {
+    width: '100%',
   },
   mobileTabsContent: {
     paddingHorizontal: spacing.md,
     paddingVertical: 10,
     gap: spacing.sm,
+    alignItems: 'center',
   },
   mobileTabPill: {
     flexDirection: 'row',
