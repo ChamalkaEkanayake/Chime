@@ -275,7 +275,16 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     async (conversationId: string, options: SendMessageOptions) => {
       if (!user) return;
       const trimmed = (options.text ?? '').trim();
-      if (!trimmed && !options.imageUri && !options.voiceNote) return;
+      if (
+        !trimmed &&
+        !options.imageUri &&
+        !options.voiceNote &&
+        !options.location &&
+        !options.contact &&
+        !options.document
+      ) {
+        return;
+      }
 
       const sent = await chatService.sendMessage(conversationId, user.id, {
         ...options,
@@ -328,13 +337,19 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
 
       const replyPrompt = options.voiceNote
         ? '__voice__'
-        : options.isViewOnce
-          ? '__view_once__'
-          : options.imageUri && options.isHD && !trimmed
-            ? '__image_hd__'
-            : options.imageUri && !trimmed
-              ? '__image__'
-              : trimmed;
+        : options.location
+          ? '__location__'
+          : options.contact
+            ? '__contact__'
+            : options.document
+              ? '__document__'
+              : options.isViewOnce
+                ? '__view_once__'
+                : options.imageUri && options.isHD && !trimmed
+                  ? '__image_hd__'
+                  : options.imageUri && !trimmed
+                    ? '__image__'
+                    : trimmed;
 
       const typingTimer = setTimeout(() => {
         setTypingConversationIds((prev) => ({ ...prev, [conversationId]: true }));

@@ -1,8 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useMemo } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Image,
+  Linking,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
+import { Avatar } from '@/components/Avatar';
 import { ImageOverlayLayer } from '@/components/ImageOverlayLayer';
 import { VoiceNotePlayer } from '@/components/VoiceNotePlayer';
 import {
@@ -31,6 +39,14 @@ interface GroupedReaction {
   emoji: string;
   count: number;
   reactedByMe: boolean;
+}
+
+function formatFileSize(bytes?: number): string {
+  if (!bytes || bytes <= 0) return 'File';
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${kb.toFixed(1)} KB`;
+  return `${(kb / 1024).toFixed(2)} MB`;
 }
 
 export function MessageBubble({
@@ -451,6 +467,185 @@ export function MessageBubble({
       {message.voiceNote && (
         <VoiceNotePlayer voiceNote={message.voiceNote} isMine={isMine} />
       )}
+      {message.location && (
+        <Pressable
+          onPress={() => {
+            const url = `https://maps.google.com/?q=${message.location?.latitude},${message.location?.longitude}`;
+            void Linking.openURL(url);
+          }}
+          style={({ pressed }) => [
+            styles.attachmentCard,
+            {
+              backgroundColor: isMine
+                ? 'rgba(255, 255, 255, 0.16)'
+                : glass.inputBg,
+              borderColor: isMine
+                ? 'rgba(255, 255, 255, 0.25)'
+                : glass.cardBorder,
+              opacity: pressed ? 0.8 : 1,
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.attachmentBadge,
+              {
+                backgroundColor: isMine
+                  ? 'rgba(255, 255, 255, 0.22)'
+                  : 'rgba(39, 174, 96, 0.18)',
+              },
+            ]}
+          >
+            <Ionicons
+              name="location"
+              size={18}
+              color={isMine ? '#FFFFFF' : '#27AE60'}
+            />
+          </View>
+          <View style={styles.attachmentText}>
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.attachmentTitle,
+                { color: isMine ? '#FFFFFF' : colors.text },
+              ]}
+            >
+              {message.location.name}
+            </Text>
+            <Text
+              numberOfLines={2}
+              style={[
+                styles.attachmentSub,
+                {
+                  color: isMine
+                    ? 'rgba(255, 255, 255, 0.85)'
+                    : colors.textSecondary,
+                },
+              ]}
+            >
+              {message.location.address}
+            </Text>
+          </View>
+          <Ionicons
+            name="open-outline"
+            size={15}
+            color={isMine ? 'rgba(255, 255, 255, 0.85)' : colors.textMuted}
+          />
+        </Pressable>
+      )}
+      {message.contact && (
+        <View
+          style={[
+            styles.attachmentCard,
+            {
+              backgroundColor: isMine
+                ? 'rgba(255, 255, 255, 0.16)'
+                : glass.inputBg,
+              borderColor: isMine
+                ? 'rgba(255, 255, 255, 0.25)'
+                : glass.cardBorder,
+            },
+          ]}
+        >
+          <Avatar
+            name={message.contact.displayName}
+            color={message.contact.avatarColor}
+            size={36}
+          />
+          <View style={styles.attachmentText}>
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.attachmentTitle,
+                { color: isMine ? '#FFFFFF' : colors.text },
+              ]}
+            >
+              {message.contact.displayName}
+            </Text>
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.attachmentSub,
+                {
+                  color: isMine
+                    ? 'rgba(255, 255, 255, 0.85)'
+                    : colors.textSecondary,
+                },
+              ]}
+            >
+              @{message.contact.username}
+              {message.contact.email ? ` • ${message.contact.email}` : ''}
+            </Text>
+          </View>
+        </View>
+      )}
+      {message.document && (
+        <Pressable
+          onPress={() => {
+            if (message.document?.uri) {
+              void Linking.openURL(message.document.uri);
+            }
+          }}
+          style={({ pressed }) => [
+            styles.attachmentCard,
+            {
+              backgroundColor: isMine
+                ? 'rgba(255, 255, 255, 0.16)'
+                : glass.inputBg,
+              borderColor: isMine
+                ? 'rgba(255, 255, 255, 0.25)'
+                : glass.cardBorder,
+              opacity: pressed ? 0.8 : 1,
+            },
+          ]}
+        >
+          <View
+            style={[
+              styles.attachmentBadge,
+              {
+                backgroundColor: isMine
+                  ? 'rgba(255, 255, 255, 0.22)'
+                  : 'rgba(124, 92, 250, 0.18)',
+              },
+            ]}
+          >
+            <Ionicons
+              name="document-text"
+              size={18}
+              color={isMine ? '#FFFFFF' : '#7C5CFA'}
+            />
+          </View>
+          <View style={styles.attachmentText}>
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.attachmentTitle,
+                { color: isMine ? '#FFFFFF' : colors.text },
+              ]}
+            >
+              {message.document.name}
+            </Text>
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.attachmentSub,
+                {
+                  color: isMine
+                    ? 'rgba(255, 255, 255, 0.85)'
+                    : colors.textSecondary,
+                },
+              ]}
+            >
+              {formatFileSize(message.document.sizeBytes)}
+            </Text>
+          </View>
+          <Ionicons
+            name="download-outline"
+            size={16}
+            color={isMine ? 'rgba(255, 255, 255, 0.85)' : colors.textMuted}
+          />
+        </Pressable>
+      )}
       {hasCaption && (
         <Text
           style={[
@@ -722,6 +917,35 @@ const styles = StyleSheet.create({
   text: {
     fontSize: 15,
     lineHeight: 21,
+  },
+  attachmentCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 8,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    minWidth: 205,
+    marginBottom: 2,
+  },
+  attachmentBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  attachmentText: {
+    flex: 1,
+    gap: 1,
+  },
+  attachmentTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  attachmentSub: {
+    fontSize: 11,
   },
   metaRow: {
     flexDirection: 'row',
