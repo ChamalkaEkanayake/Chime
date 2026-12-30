@@ -20,6 +20,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Avatar } from '@/components/Avatar';
 import { BrandLogo } from '@/components/BrandLogo';
 import { ChatActionsModal } from '@/components/ChatActionsModal';
 import { ChatListItem } from '@/components/ChatListItem';
@@ -534,18 +535,27 @@ export default function ChatsHomeScreen() {
                 },
               ]}
             >
-              <View
-                style={[
-                  styles.overflowIconWrap,
-                  { backgroundColor: glass.pillActiveBg },
-                ]}
-              >
-                <Ionicons
-                  name="person-outline"
-                  size={16}
-                  color={colors.primary}
+              {user.avatarUri ? (
+                <Avatar
+                  name={user.displayName}
+                  color={user.avatarColor}
+                  imageUri={user.avatarUri}
+                  size={28}
                 />
-              </View>
+              ) : (
+                <View
+                  style={[
+                    styles.overflowIconWrap,
+                    { backgroundColor: glass.pillActiveBg },
+                  ]}
+                >
+                  <Ionicons
+                    name="person-outline"
+                    size={16}
+                    color={colors.primary}
+                  />
+                </View>
+              )}
               <View style={styles.overflowTextWrap}>
                 <Text style={[styles.overflowLabel, { color: colors.text }]}>
                   Profile
