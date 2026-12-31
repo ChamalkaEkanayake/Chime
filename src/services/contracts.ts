@@ -94,6 +94,17 @@ export interface IChatService {
     currentUserId: string,
     conversationId: string
   ): Promise<ConversationPreview[]>;
+  hasChatLockPin(currentUserId: string): Promise<boolean>;
+  verifyChatLockPin(currentUserId: string, pin: string): Promise<boolean>;
+  lockConversation(
+    currentUserId: string,
+    conversationId: string,
+    pin: string
+  ): Promise<ConversationPreview[]>;
+  unlockConversation(
+    currentUserId: string,
+    conversationId: string
+  ): Promise<ConversationPreview[]>;
   listBlockedUserIds(currentUserId: string): Promise<string[]>;
   blockUser(currentUserId: string, peerId: string): Promise<string[]>;
   unblockUser(currentUserId: string, peerId: string): Promise<string[]>;

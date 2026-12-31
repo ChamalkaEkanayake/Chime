@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 
 import { Avatar } from '@/components/Avatar';
+import { ChatLockPinModal } from '@/components/ChatLockPinModal';
 import {
   getGlassTokens,
   glassShadow,
@@ -29,6 +30,7 @@ interface ContactInfoModalProps {
   preview: ConversationPreview;
   messages: Message[];
   isBlocked: boolean;
+  hasLockPin: boolean;
   onClose: () => void;
   onFocusComposer: () => void;
   onOpenMedia: (message: Message) => void;
@@ -36,6 +38,9 @@ interface ContactInfoModalProps {
   onToggleMute: () => void;
   onToggleArchive: () => void;
   onToggleBlock: () => void;
+  onLockChat: (pin: string) => Promise<void>;
+  onUnlockChat: () => Promise<void>;
+  onLocked?: () => void;
   onDeleteChat: () => void;
 }
 
@@ -44,6 +49,7 @@ export function ContactInfoModal({
   preview,
   messages,
   isBlocked,
+  hasLockPin,
   onClose,
   onFocusComposer,
   onOpenMedia,
@@ -51,11 +57,15 @@ export function ContactInfoModal({
   onToggleMute,
   onToggleArchive,
   onToggleBlock,
+  onLockChat,
+  onUnlockChat,
+  onLocked,
   onDeleteChat,
 }: ContactInfoModalProps) {
   const { colors, isDark } = useTheme();
   const glass = getGlassTokens(isDark);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [lockPinOpen, setLockPinOpen] = useState(false);
 
   const glassCardStyle = [
     styles.card,
@@ -71,6 +81,7 @@ export function ContactInfoModal({
   const isPinned = Boolean(conversation.isPinned);
   const isMuted = Boolean(conversation.isMuted);
   const isArchived = Boolean(conversation.isArchived);
+  const isLocked = Boolean(conversation.isLocked);
 
   const sharedPhotos = useMemo(
     () =>
@@ -481,9 +492,74 @@ export function ContactInfoModal({
                 </Pressable>
               )}
             </View>
+
+            {/* Lock This Chat */}
+            <View style={glassCardStyle}>
+              <Pressable
+                onPress={() => {
+                  if (isLocked) {
+                    void onUnlockChat();
+                  } else {
+                    setLockPinOpen(true);
+                  }
+                }}
+                style={({ pressed }) => [
+                  styles.lockRow,
+                  {
+                    backgroundColor: pressed
+                      ? glass.pillActiveBg
+                      : 'transparent',
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.lockIconCircle,
+                    { backgroundColor: glass.pillActiveBg },
+                  ]}
+                >
+                  <Ionicons
+                    name={isLocked ? 'lock-open-outline' : 'lock-closed-outline'}
+                    size={19}
+                    color={colors.primary}
+                  />
+                </View>
+                <View style={styles.lockCopy}>
+                  <Text style={[styles.rowTitle, { color: colors.text }]}>
+                    {isLocked ? 'Unlock this chat' : 'Lock this chat'}
+                  </Text>
+                  <Text
+                    style={[styles.lockSub, { color: colors.textSecondary }]}
+                  >
+                    {isLocked
+                      ? 'Move this chat back to your Home chats list'
+                      : 'Hide this chat from Home behind a 4-digit PIN'}
+                  </Text>
+                </View>
+                <Ionicons
+                  name="chevron-forward"
+                  size={17}
+                  color={colors.textMuted}
+                />
+              </Pressable>
+            </View>
           </ScrollView>
         </View>
       </View>
+
+      <ChatLockPinModal
+        key={`lock-pin-${preview.conversation.id}-${lockPinOpen ? 'open' : 'closed'}`}
+        visible={lockPinOpen}
+        mode="lock"
+        hasExistingPin={hasLockPin}
+        targetName={peer.displayName}
+        onClose={() => setLockPinOpen(false)}
+        onSubmitPin={async (pin) => {
+          await onLockChat(pin);
+          onClose();
+          onLocked?.();
+        }}
+      />
     </Modal>
   );
 }
@@ -665,5 +741,27 @@ const styles = StyleSheet.create({
   confirmBtnText: {
     fontSize: 13,
     fontWeight: '700',
+  },
+  lockRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 14,
+  },
+  lockIconCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: radii.full,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  lockCopy: {
+    flex: 1,
+    gap: 2,
+  },
+  lockSub: {
+    fontSize: 12,
+    lineHeight: 16,
   },
 });

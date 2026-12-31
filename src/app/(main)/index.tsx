@@ -115,7 +115,10 @@ export default function ChatsHomeScreen() {
   );
 
   const archivedCount = useMemo(
-    () => conversations.filter((c) => Boolean(c.conversation.isArchived)).length,
+    () =>
+      conversations.filter(
+        (c) => Boolean(c.conversation.isArchived) && !c.conversation.isLocked
+      ).length,
     [conversations]
   );
 
@@ -123,10 +126,12 @@ export default function ChatsHomeScreen() {
 
   const filteredConversations = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const scoped = conversations.filter(({ conversation }) =>
-      isShowingArchived
-        ? Boolean(conversation.isArchived)
-        : !conversation.isArchived
+    const scoped = conversations.filter(
+      ({ conversation }) =>
+        !conversation.isLocked &&
+        (isShowingArchived
+          ? Boolean(conversation.isArchived)
+          : !conversation.isArchived)
     );
     if (!q) return scoped;
     return scoped.filter(
@@ -158,6 +163,10 @@ export default function ChatsHomeScreen() {
   const handleSelectNewChatUser = async (peer: User) => {
     setNewChatOpen(false);
     const preview = await startChatWithUser(peer.id);
+    if (preview.conversation.isLocked) {
+      showToast('This chat is locked. Open it from Privacy → Locked Chats.');
+      return;
+    }
     openConversation(preview);
   };
 
@@ -436,10 +445,16 @@ export default function ChatsHomeScreen() {
         {/* Desktop / PC Browser Right Pane */}
         {isSplitView && (
           <View style={styles.detailPane}>
-            {activePreview ? (
+            {activePreview && !activePreview.conversation.isLocked ? (
               <ChatThread
                 key={activePreview.conversation.id}
                 preview={activePreview}
+                onChatLocked={(lockedId) => {
+                  if (activeConversationId === lockedId) {
+                    setActiveConversationId(null);
+                  }
+                  showToast('Chat locked & moved to Privacy → Locked Chats');
+                }}
               />
             ) : (
               <View style={styles.welcomePane}>

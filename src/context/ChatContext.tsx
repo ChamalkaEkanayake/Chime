@@ -70,6 +70,10 @@ interface ChatContextValue {
   toggleMuteConversation: (conversationId: string) => Promise<void>;
   toggleArchiveConversation: (conversationId: string) => Promise<void>;
   deleteConversation: (conversationId: string) => Promise<void>;
+  hasChatLockPin: boolean;
+  verifyChatLockPin: (pin: string) => Promise<boolean>;
+  lockConversation: (conversationId: string, pin: string) => Promise<void>;
+  unlockConversation: (conversationId: string) => Promise<void>;
   blockUser: (peerId: string) => Promise<void>;
   unblockUser: (peerId: string) => Promise<void>;
   refreshBackupInfo: () => Promise<void>;
@@ -89,6 +93,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
   const [conversations, setConversations] = useState<ConversationPreview[]>([]);
   const [directoryUsers, setDirectoryUsers] = useState<User[]>([]);
   const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
+  const [hasChatLockPin, setHasChatLockPin] = useState(false);
   const [starredMessages, setStarredMessages] = useState<StarredMessageItem[]>(
     []
   );
@@ -116,6 +121,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       setConversations([]);
       setDirectoryUsers([]);
       setBlockedUserIds([]);
+      setHasChatLockPin(false);
       setStarredMessages([]);
       setMessagesByConversation({});
       setTypingConversationIds({});
@@ -125,17 +131,19 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
 
     setIsLoadingChats(true);
     try {
-      const [convList, usersList, blockedIds, starredList, backup] =
+      const [convList, usersList, blockedIds, starredList, backup, hasPin] =
         await Promise.all([
           chatService.listConversations(user.id),
           chatService.listUsers(user.id),
           chatService.listBlockedUserIds(user.id),
           chatService.listStarredMessages(user.id),
           chatService.getBackupInfo(user.id),
+          chatService.hasChatLockPin(user.id),
         ]);
       setConversations(convList);
       setDirectoryUsers(usersList);
       setBlockedUserIds(blockedIds);
+      setHasChatLockPin(hasPin);
       setStarredMessages(starredList);
       setTypingConversationIds({});
       setBackupInfo(backup);
@@ -155,6 +163,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         setConversations([]);
         setDirectoryUsers([]);
         setBlockedUserIds([]);
+        setHasChatLockPin(false);
         setStarredMessages([]);
         setMessagesByConversation({});
         setTypingConversationIds({});
@@ -162,18 +171,20 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const [convList, usersList, blockedIds, starredList, backup] =
+      const [convList, usersList, blockedIds, starredList, backup, hasPin] =
         await Promise.all([
           chatService.listConversations(user.id),
           chatService.listUsers(user.id),
           chatService.listBlockedUserIds(user.id),
           chatService.listStarredMessages(user.id),
           chatService.getBackupInfo(user.id),
+          chatService.hasChatLockPin(user.id),
         ]);
       if (!active) return;
       setConversations(convList);
       setDirectoryUsers(usersList);
       setBlockedUserIds(blockedIds);
+      setHasChatLockPin(hasPin);
       setStarredMessages(starredList);
       setTypingConversationIds({});
       setBackupInfo(backup);
@@ -528,6 +539,40 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     [user]
   );
 
+  const verifyChatLockPin = useCallback(
+    async (pin: string) => {
+      if (!user) return false;
+      return chatService.verifyChatLockPin(user.id, pin);
+    },
+    [user]
+  );
+
+  const lockConversation = useCallback(
+    async (conversationId: string, pin: string) => {
+      if (!user) return;
+      const next = await chatService.lockConversation(
+        user.id,
+        conversationId,
+        pin
+      );
+      setConversations(next);
+      setHasChatLockPin(true);
+    },
+    [user]
+  );
+
+  const unlockConversation = useCallback(
+    async (conversationId: string) => {
+      if (!user) return;
+      const next = await chatService.unlockConversation(
+        user.id,
+        conversationId
+      );
+      setConversations(next);
+    },
+    [user]
+  );
+
   const blockUser = useCallback(
     async (peerId: string) => {
       if (!user) return;
@@ -626,6 +671,10 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       toggleMuteConversation,
       toggleArchiveConversation,
       deleteConversation,
+      hasChatLockPin,
+      verifyChatLockPin,
+      lockConversation,
+      unlockConversation,
       blockUser,
       unblockUser,
       refreshBackupInfo,
@@ -660,6 +709,10 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       toggleMuteConversation,
       toggleArchiveConversation,
       deleteConversation,
+      hasChatLockPin,
+      verifyChatLockPin,
+      lockConversation,
+      unlockConversation,
       blockUser,
       unblockUser,
       refreshBackupInfo,
