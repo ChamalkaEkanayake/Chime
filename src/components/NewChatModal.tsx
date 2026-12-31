@@ -21,6 +21,7 @@ import {
   spacing,
 } from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
+import { matchesUserQuery } from '@/services/mockChatService';
 import type { User } from '@/types/chat';
 
 interface NewChatModalProps {
@@ -41,13 +42,7 @@ export function NewChatModal({
   const [query, setQuery] = useState('');
 
   const filteredUsers = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return users;
-    return users.filter(
-      (u) =>
-        u.displayName.toLowerCase().includes(q) ||
-        u.username.toLowerCase().includes(q)
-    );
+    return users.filter((u) => matchesUserQuery(u, query));
   }, [users, query]);
 
   const handlePick = (peer: User) => {
@@ -107,11 +102,20 @@ export function NewChatModal({
             <TextInput
               value={query}
               onChangeText={setQuery}
-              placeholder="Search by name or @username..."
+              placeholder="Search by email, @username, or name..."
               placeholderTextColor={colors.textMuted}
               autoFocus
               style={[styles.searchInput, { color: colors.text }]}
             />
+            {query.length > 0 && (
+              <Pressable onPress={() => setQuery('')} hitSlop={8}>
+                <Ionicons
+                  name="close-circle"
+                  size={17}
+                  color={colors.textMuted}
+                />
+              </Pressable>
+            )}
           </View>
 
           <FlatList
@@ -145,8 +149,7 @@ export function NewChatModal({
                     numberOfLines={1}
                     style={[styles.userMeta, { color: colors.textSecondary }]}
                   >
-                    @{item.username}
-                    {item.bio ? ` • ${item.bio}` : ''}
+                    @{item.username} • {item.email}
                   </Text>
                 </View>
                 <Ionicons

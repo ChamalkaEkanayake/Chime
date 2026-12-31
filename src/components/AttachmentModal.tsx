@@ -25,6 +25,7 @@ import {
   spacing,
 } from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
+import { matchesUserQuery } from '@/services/mockChatService';
 import type { LocationData, SharedContactData, User } from '@/types/chat';
 
 export type AttachmentPickerStep = 'menu' | 'location' | 'contact';
@@ -89,13 +90,7 @@ export function AttachmentModal({
   const [locating, setLocating] = useState(false);
 
   const filteredContacts = useMemo(() => {
-    const q = contactQuery.trim().toLowerCase();
-    if (!q) return users;
-    return users.filter(
-      (u) =>
-        u.displayName.toLowerCase().includes(q) ||
-        u.username.toLowerCase().includes(q)
-    );
+    return users.filter((u) => matchesUserQuery(u, contactQuery));
   }, [users, contactQuery]);
 
   if (!visible) return null;
@@ -490,7 +485,7 @@ export function AttachmentModal({
                 <TextInput
                   value={contactQuery}
                   onChangeText={setContactQuery}
-                  placeholder="Search contact to share..."
+                  placeholder="Search by email, @username, or name..."
                   placeholderTextColor={colors.textMuted}
                   style={[styles.input, { color: colors.text }]}
                 />

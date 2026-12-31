@@ -21,6 +21,20 @@ import type {
   User,
 } from '@/types/chat';
 
+export function matchesUserQuery(
+  user: Pick<User, 'displayName' | 'username' | 'email'>,
+  rawQuery: string
+): boolean {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) return true;
+  const handleQuery = q.replace(/^@+/, '');
+  return (
+    user.email.toLowerCase().includes(q) ||
+    user.username.toLowerCase().includes(handleQuery) ||
+    user.displayName.toLowerCase().includes(q)
+  );
+}
+
 export function getMessagePreviewText(message?: Message): string | undefined {
   if (!message) return undefined;
   if (message.isDeletedForEveryone) {

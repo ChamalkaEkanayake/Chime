@@ -714,13 +714,6 @@ export default function ProfileScreen() {
                 <View style={styles.stack}>
                   {/* Enterprise Profile Hero Card */}
                   <View style={glassCardStyle}>
-                    <LinearGradient
-                      colors={[colors.peachStart, colors.peachEnd]}
-                      start={{ x: 0, y: 0 }}
-                      end={{ x: 1, y: 1 }}
-                      style={styles.heroCover}
-                    />
-
                     <View style={styles.heroBody}>
                       <View style={styles.heroTopRow}>
                         <Pressable
@@ -730,8 +723,8 @@ export default function ProfileScreen() {
                           style={({ pressed }) => [
                             styles.avatarRing,
                             {
-                              backgroundColor: colors.surface,
-                              borderColor: colors.surface,
+                              backgroundColor: glass.elevatedBg,
+                              borderColor: glass.cardBorder,
                               opacity: pressed ? 0.88 : 1,
                             },
                           ]}
@@ -740,7 +733,7 @@ export default function ProfileScreen() {
                             name={user.displayName}
                             color={user.avatarColor}
                             imageUri={user.avatarUri}
-                            size={74}
+                            size={96}
                             isOnline={privacy.showOnlineStatus}
                           />
                         </Pressable>
@@ -2388,28 +2381,21 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     gap: spacing.sm,
   },
-  heroCover: {
-    height: 76,
-    width: '100%',
-  },
   heroBody: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.lg,
+    padding: spacing.lg,
     gap: spacing.md,
   },
   heroTopRow: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    marginTop: -38,
+    gap: spacing.md,
   },
   avatarRing: {
     borderRadius: radii.full,
-    borderWidth: 4,
+    borderWidth: 3,
   },
-  heroActions: {
-    paddingBottom: 4,
-  },
+  heroActions: {},
   primaryPillBtn: {
     flexDirection: 'row',
     alignItems: 'center',
