@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useMemo } from 'react';
+import React, { type ComponentRef, useMemo, useRef } from 'react';
 import {
   Image,
   Linking,
@@ -24,6 +24,13 @@ import { useTheme } from '@/context/ThemeContext';
 import type { Message } from '@/types/chat';
 import { formatMessageTime } from '@/utils/formatTime';
 
+export interface MessageAnchorRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 interface MessageBubbleProps {
   message: Message;
   isMine: boolean;
@@ -31,7 +38,7 @@ interface MessageBubbleProps {
   currentUserId: string;
   readReceiptsEnabled?: boolean;
   onReact: (message: Message, emoji: string) => void;
-  onOpenActions: (message: Message) => void;
+  onOpenActions: (message: Message, anchor?: MessageAnchorRect) => void;
   onOpenImage: (message: Message) => void;
 }
 
@@ -61,7 +68,22 @@ export function MessageBubble({
 }: MessageBubbleProps) {
   const { colors, isDark } = useTheme();
   const glass = getGlassTokens(isDark);
+  const bubbleWrapRef = useRef<ComponentRef<typeof View>>(null);
   const timeText = formatMessageTime(message.createdAt);
+
+  const triggerActions = () => {
+    if (bubbleWrapRef.current?.measureInWindow) {
+      bubbleWrapRef.current.measureInWindow((x, y, width, height) => {
+        if (width > 0 && height > 0) {
+          onOpenActions(message, { x, y, width, height });
+        } else {
+          onOpenActions(message);
+        }
+      });
+    } else {
+      onOpenActions(message);
+    }
+  };
   const isDeleted = Boolean(message.isDeletedForEveryone);
   const isViewOnce = Boolean(message.isViewOnce) && !isDeleted;
   const hasPhoto = Boolean(message.imageUri) && !isDeleted && !isViewOnce;
@@ -100,7 +122,7 @@ export function MessageBubble({
         {senderLabel}
       </Text>
       <Pressable
-        onPress={() => onOpenActions(message)}
+        onPress={triggerActions}
         accessibilityRole="button"
         accessibilityLabel="Message options"
         hitSlop={8}
@@ -224,12 +246,43 @@ export function MessageBubble({
       />
     ) : null;
 
+  const renderForwardedTag = () =>
+    Boolean(message.isForwarded) && !isDeleted ? (
+      <View style={styles.forwardedRow}>
+        <Ionicons
+          name="arrow-redo-outline"
+          size={11}
+          color={
+            isMine ? 'rgba(255, 255, 255, 0.85)' : colors.bubbleReceivedMeta
+          }
+        />
+        <Text
+          style={[
+            styles.forwardedText,
+            {
+              color: isMine
+                ? 'rgba(255, 255, 255, 0.85)'
+                : colors.bubbleReceivedMeta,
+            },
+          ]}
+        >
+          Forwarded
+        </Text>
+      </View>
+    ) : null;
+
   const renderPhotoBubble = () => {
     const showOverlayTime = !hasCaption;
+    const isForwardedPhoto = Boolean(message.isForwarded);
 
     const photoBody = (
       <View style={styles.photoCard}>
-        {hasQuote && <View style={styles.photoHeaderStrip}>{quoteBlock}</View>}
+        {(hasQuote || isForwardedPhoto) && (
+          <View style={styles.photoHeaderStrip}>
+            {renderForwardedTag()}
+            {hasQuote && quoteBlock}
+          </View>
+        )}
 
         <View style={styles.photoWrap}>
           <Pressable
@@ -295,6 +348,20 @@ export function MessageBubble({
               {message.text}
             </Text>
             <View style={styles.metaRow}>
+              {Boolean(message.isEdited) && (
+                <Text
+                  style={[
+                    styles.editedLabel,
+                    {
+                      color: isMine
+                        ? colors.bubbleSentMeta
+                        : colors.bubbleReceivedMeta,
+                    },
+                  ]}
+                >
+                  (edited)
+                </Text>
+              )}
               {Boolean(message.isStarred) && (
                 <Ionicons
                   name="star"
@@ -323,7 +390,7 @@ export function MessageBubble({
       </View>
     );
 
-    if (!hasCaption && !hasQuote) {
+    if (!hasCaption && !hasQuote && !isForwardedPhoto) {
       return (
         <View
           style={[
@@ -666,11 +733,15 @@ export function MessageBubble({
         isMine ? styles.rowMineOuter : styles.rowPeerOuter,
       ]}
     >
-      <Pressable
-        onLongPress={() => onOpenActions(message)}
-        delayLongPress={280}
+      <View
+        ref={bubbleWrapRef}
+        collapsable={false}
         style={styles.bubblePressable}
       >
+        <Pressable
+          onLongPress={triggerActions}
+          delayLongPress={280}
+        >
         {hasPhoto ? (
           renderPhotoBubble()
         ) : isMine ? (
@@ -681,9 +752,17 @@ export function MessageBubble({
             style={[styles.bubble, styles.bubbleMine, glassShadow]}
           >
             {messageHeader}
+            {renderForwardedTag()}
             {!isDeleted && quoteBlock}
             {standardContent}
             <View style={styles.metaRow}>
+              {!isDeleted && Boolean(message.isEdited) && (
+                <Text
+                  style={[styles.editedLabel, { color: colors.bubbleSentMeta }]}
+                >
+                  (edited)
+                </Text>
+              )}
               {!isDeleted && Boolean(message.isStarred) && (
                 <Ionicons name="star" size={10} color={colors.bubbleSentMeta} />
               )}
@@ -707,9 +786,20 @@ export function MessageBubble({
             ]}
           >
             {messageHeader}
+            {renderForwardedTag()}
             {!isDeleted && quoteBlock}
             {standardContent}
             <View style={styles.metaRow}>
+              {!isDeleted && Boolean(message.isEdited) && (
+                <Text
+                  style={[
+                    styles.editedLabel,
+                    { color: colors.bubbleReceivedMeta },
+                  ]}
+                >
+                  (edited)
+                </Text>
+              )}
               {!isDeleted && Boolean(message.isStarred) && (
                 <Ionicons
                   name="star"
@@ -723,7 +813,8 @@ export function MessageBubble({
             </View>
           </View>
         )}
-      </Pressable>
+        </Pressable>
+      </View>
 
       {reactionsRow}
     </View>
@@ -957,6 +1048,22 @@ const styles = StyleSheet.create({
   time: {
     fontSize: 11,
     fontWeight: '500',
+  },
+  editedLabel: {
+    fontSize: 10,
+    fontStyle: 'italic',
+    fontWeight: '500',
+  },
+  forwardedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginBottom: 2,
+  },
+  forwardedText: {
+    fontSize: 10,
+    fontStyle: 'italic',
+    fontWeight: '600',
   },
   reactionsRow: {
     flexDirection: 'row',

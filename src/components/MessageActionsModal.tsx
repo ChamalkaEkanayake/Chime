@@ -1,6 +1,15 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import React, { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Modal,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+
+import type { MessageAnchorRect } from '@/components/MessageBubble';
 
 import {
   getGlassTokens,
@@ -17,13 +26,18 @@ import type { DeleteMessageMode, Message } from '@/types/chat';
 
 export const QUICK_REACTIONS = ['❤️', '😂', '👍', '😮', '😢', '🙏'] as const;
 
+const SHEET_WIDTH = 256;
+
 interface MessageActionsModalProps {
   message: Message | null;
+  anchor?: MessageAnchorRect | null;
   currentUserId: string;
   senderName: string;
   onClose: () => void;
   onReact: (emoji: string) => void;
   onReply: () => void;
+  onForward: () => void;
+  onEdit: () => void;
   onToggleStar: () => void;
   onCopy: () => void;
   onDelete: (mode: DeleteMessageMode) => void;
@@ -31,18 +45,23 @@ interface MessageActionsModalProps {
 
 export function MessageActionsModal({
   message,
+  anchor,
   currentUserId,
   senderName,
   onClose,
   onReact,
   onReply,
+  onForward,
+  onEdit,
   onToggleStar,
   onCopy,
   onDelete,
 }: MessageActionsModalProps) {
   const { colors, isDark } = useTheme();
   const glass = getGlassTokens(isDark);
+  const { width: screenW, height: screenH } = useWindowDimensions();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [sheetHeight, setSheetHeight] = useState(290);
 
   if (!message) return null;
 
@@ -57,12 +76,50 @@ export function MessageActionsModal({
   );
   const previewLabel = getMessagePreviewText(message) ?? '';
   const canCopy = !isDeleted && Boolean(message.text?.trim());
+  const canForward = !isDeleted && !message.isViewOnce;
+  const canEdit =
+    isMine &&
+    !isDeleted &&
+    !message.isViewOnce &&
+    Boolean(message.text?.trim());
 
   const handleConfirmDelete = (mode: DeleteMessageMode) => {
     setConfirmingDelete(false);
     onDelete(mode);
     onClose();
   };
+
+  let anchoredPositionStyle:
+    | { position: 'absolute'; top: number; left: number; width: number }
+    | undefined;
+
+  if (anchor) {
+    const rawLeft = isMine
+      ? anchor.x + anchor.width - SHEET_WIDTH
+      : anchor.x;
+    const clampedLeft = Math.max(
+      12,
+      Math.min(screenW - SHEET_WIDTH - 12, rawLeft)
+    );
+
+    const belowTop = anchor.y + anchor.height + 6;
+    const aboveTop = anchor.y - sheetHeight - 6;
+    let chosenTop: number;
+    if (belowTop + sheetHeight <= screenH - 14) {
+      chosenTop = belowTop;
+    } else if (aboveTop >= 14) {
+      chosenTop = aboveTop;
+    } else {
+      chosenTop = Math.max(14, Math.min(screenH - sheetHeight - 14, belowTop));
+    }
+
+    anchoredPositionStyle = {
+      position: 'absolute',
+      top: chosenTop,
+      left: clampedLeft,
+      width: SHEET_WIDTH,
+    };
+  }
 
   return (
     <Modal
@@ -81,10 +138,17 @@ export function MessageActionsModal({
       >
         <Pressable
           onPress={() => {}}
+          onLayout={(e) => {
+            const h = e.nativeEvent.layout.height;
+            if (h > 0 && Math.abs(h - sheetHeight) > 2) {
+              setSheetHeight(h);
+            }
+          }}
           style={[
             styles.sheet,
             glassShadow,
             glassWebBlur,
+            anchoredPositionStyle,
             {
               backgroundColor: glass.modalBg,
               borderColor: glass.cardBorder,
@@ -102,7 +166,7 @@ export function MessageActionsModal({
                 >
                   <Ionicons
                     name="trash-outline"
-                    size={20}
+                    size={16}
                     color={colors.danger}
                   />
                 </View>
@@ -137,7 +201,7 @@ export function MessageActionsModal({
                   >
                     <Ionicons
                       name="people-outline"
-                      size={18}
+                      size={16}
                       color={colors.danger}
                     />
                     <Text
@@ -166,7 +230,7 @@ export function MessageActionsModal({
                 >
                   <Ionicons
                     name="person-outline"
-                    size={18}
+                    size={16}
                     color={colors.text}
                   />
                   <Text
@@ -211,7 +275,7 @@ export function MessageActionsModal({
                   {senderName}
                 </Text>
                 <Text
-                  numberOfLines={2}
+                  numberOfLines={1}
                   style={[styles.previewText, { color: colors.textSecondary }]}
                 >
                   {previewLabel}
@@ -276,11 +340,65 @@ export function MessageActionsModal({
                   >
                     <Ionicons
                       name="arrow-undo-outline"
-                      size={20}
+                      size={16}
                       color={colors.text}
                     />
                     <Text style={[styles.actionLabel, { color: colors.text }]}>
                       Reply
+                    </Text>
+                  </Pressable>
+                )}
+
+                {canForward && (
+                  <Pressable
+                    onPress={() => {
+                      onForward();
+                      onClose();
+                    }}
+                    style={({ pressed }) => [
+                      styles.actionRow,
+                      {
+                        backgroundColor: pressed
+                          ? glass.pillBg
+                          : 'transparent',
+                        borderBottomColor: glass.cardBorder,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name="arrow-redo-outline"
+                      size={16}
+                      color={colors.text}
+                    />
+                    <Text style={[styles.actionLabel, { color: colors.text }]}>
+                      Forward
+                    </Text>
+                  </Pressable>
+                )}
+
+                {canEdit && (
+                  <Pressable
+                    onPress={() => {
+                      onEdit();
+                      onClose();
+                    }}
+                    style={({ pressed }) => [
+                      styles.actionRow,
+                      {
+                        backgroundColor: pressed
+                          ? glass.pillBg
+                          : 'transparent',
+                        borderBottomColor: glass.cardBorder,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name="pencil-outline"
+                      size={16}
+                      color={colors.text}
+                    />
+                    <Text style={[styles.actionLabel, { color: colors.text }]}>
+                      Edit message
                     </Text>
                   </Pressable>
                 )}
@@ -303,7 +421,7 @@ export function MessageActionsModal({
                   >
                     <Ionicons
                       name={message.isStarred ? 'star' : 'star-outline'}
-                      size={20}
+                      size={16}
                       color={message.isStarred ? colors.primary : colors.text}
                     />
                     <Text style={[styles.actionLabel, { color: colors.text }]}>
@@ -330,7 +448,7 @@ export function MessageActionsModal({
                   >
                     <Ionicons
                       name="copy-outline"
-                      size={20}
+                      size={16}
                       color={colors.text}
                     />
                     <Text style={[styles.actionLabel, { color: colors.text }]}>
@@ -353,7 +471,7 @@ export function MessageActionsModal({
                 >
                   <Ionicons
                     name="trash-outline"
-                    size={20}
+                    size={16}
                     color={colors.danger}
                   />
                   <Text style={[styles.actionLabel, { color: colors.danger }]}>
@@ -378,115 +496,115 @@ const styles = StyleSheet.create({
   },
   sheet: {
     width: '100%',
-    maxWidth: 340,
-    borderRadius: radii.xl,
+    maxWidth: 256,
+    borderRadius: radii.lg,
     borderWidth: 1,
-    padding: spacing.md,
-    gap: spacing.md,
+    padding: 9,
+    gap: spacing.sm,
   },
   previewBox: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderRadius: radii.md,
-    borderLeftWidth: 3,
-    gap: 2,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: radii.sm,
+    borderLeftWidth: 2.5,
+    gap: 1,
   },
   previewSender: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
   },
   previewText: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 12,
+    lineHeight: 16,
   },
   emojiRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.sm,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
     borderRadius: radii.full,
     borderWidth: 1,
   },
   emojiBtn: {
-    width: 40,
-    height: 40,
+    width: 32,
+    height: 32,
     borderRadius: radii.full,
     alignItems: 'center',
     justifyContent: 'center',
   },
   emojiText: {
-    fontSize: 22,
+    fontSize: 17,
   },
   actions: {
-    borderRadius: radii.lg,
+    borderRadius: radii.md,
     overflow: 'hidden',
   },
   actionRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: 13,
+    gap: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8.5,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   actionRowLast: {
     borderBottomWidth: 0,
   },
   actionLabel: {
-    fontSize: 15,
+    fontSize: 13,
     fontWeight: '600',
   },
   deleteConfirmWrap: {
-    gap: spacing.md,
-    padding: spacing.xs,
+    gap: spacing.sm,
+    padding: 2,
   },
   deleteHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: spacing.md,
+    gap: spacing.sm,
   },
   deleteIconCircle: {
-    width: 40,
-    height: 40,
+    width: 34,
+    height: 34,
     borderRadius: radii.full,
     alignItems: 'center',
     justifyContent: 'center',
   },
   deleteHeaderText: {
     flex: 1,
-    gap: 4,
+    gap: 2,
   },
   deleteTitle: {
-    fontSize: 17,
+    fontSize: 15,
     fontWeight: '800',
   },
   deleteSubtitle: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 12,
+    lineHeight: 16,
   },
   deleteButtons: {
-    gap: spacing.sm,
+    gap: 6,
   },
   deleteChoiceBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: spacing.sm,
-    height: 44,
+    gap: 6,
+    height: 38,
     borderRadius: radii.md,
   },
   deleteChoiceText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '700',
   },
   cancelBtn: {
-    height: 38,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cancelText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
   },
 });

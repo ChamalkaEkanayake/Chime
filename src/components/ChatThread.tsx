@@ -28,6 +28,7 @@ import { AttachmentModal } from '@/components/AttachmentModal';
 import { Avatar } from '@/components/Avatar';
 import { ChatWallpaper } from '@/components/ChatWallpaper';
 import { ContactInfoModal } from '@/components/ContactInfoModal';
+import { ForwardMessageModal } from '@/components/ForwardMessageModal';
 import {
   ImageEditorModal,
   type EditedPhotoPayload,
@@ -35,7 +36,10 @@ import {
 } from '@/components/ImageEditorModal';
 import { ImageOverlayLayer } from '@/components/ImageOverlayLayer';
 import { MessageActionsModal } from '@/components/MessageActionsModal';
-import { MessageBubble } from '@/components/MessageBubble';
+import {
+  MessageBubble,
+  type MessageAnchorRect,
+} from '@/components/MessageBubble';
 import { WebCameraModal } from '@/components/WebCameraModal';
 import {
   getGlassTokens,
@@ -95,6 +99,7 @@ export function ChatThread({
   const glass = getGlassTokens(isDark);
   const { user } = useAuth();
   const {
+    conversations,
     directoryUsers,
     messagesByConversation,
     typingConversationIds,
@@ -103,6 +108,8 @@ export function ChatThread({
     loadMessages,
     markConversationRead,
     sendMessage,
+    editMessage,
+    forwardMessage,
     toggleReaction,
     toggleStarMessage,
     deleteMessage,
@@ -120,13 +127,20 @@ export function ChatThread({
   const [draft, setDraft] = useState('');
   const [photoDraft, setPhotoDraft] = useState<SelectedPhotoDraft | null>(null);
   const [replyingTo, setReplyingTo] = useState<MessageReplyRef | null>(null);
+  const [editingMessage, setEditingMessage] = useState<Message | null>(null);
+  const [forwardingMessage, setForwardingMessage] = useState<Message | null>(
+    null
+  );
   const [actionMessage, setActionMessage] = useState<Message | null>(null);
+  const [actionAnchor, setActionAnchor] = useState<MessageAnchorRect | null>(
+    null
+  );
   const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
   const [webCameraOpen, setWebCameraOpen] = useState(false);
   const [contactInfoOpen, setContactInfoOpen] = useState(false);
   const [lightboxMessage, setLightboxMessage] = useState<Message | null>(null);
   const [lightboxSize, setLightboxSize] = useState({ width: 320, height: 320 });
-  const [copiedNotice, setCopiedNotice] = useState(false);
+  const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [scrollAnchorCount, setScrollAnchorCount] = useState<number | null>(
     null
   );
@@ -202,9 +216,26 @@ export function ChatThread({
     listRef.current?.scrollToEnd({ animated: true });
   };
 
+  const showStatusNotice = (label: string) => {
+    setStatusNotice(label);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => {
+      setStatusNotice(null);
+    }, 1800);
+  };
+
   const handleSendText = async () => {
     const textToSend = draft.trim();
     if (!textToSend) return;
+
+    if (editingMessage) {
+      const targetId = editingMessage.id;
+      setEditingMessage(null);
+      setDraft('');
+      await editMessage(conversationId, targetId, textToSend);
+      showStatusNotice('Edited');
+      return;
+    }
 
     const replyRef = replyingTo ?? undefined;
     shouldAutoScrollRef.current = true;
@@ -403,13 +434,34 @@ export function ChatThread({
     });
   };
 
+  const handleOpenMessageActions = (
+    msg: Message,
+    anchor?: MessageAnchorRect
+  ) => {
+    setActionMessage(msg);
+    setActionAnchor(anchor ?? null);
+  };
+
+  const handleCloseMessageActions = () => {
+    setActionMessage(null);
+    setActionAnchor(null);
+  };
+
   const handleReply = (message: Message) => {
+    setEditingMessage(null);
     setReplyingTo({
       messageId: message.id,
       senderId: message.senderId,
       senderName: resolveSenderName(message.senderId, message.senderName),
       text: getMessagePreviewText(message) ?? message.text,
     });
+    inputRef.current?.focus();
+  };
+
+  const handleStartEdit = (message: Message) => {
+    setReplyingTo(null);
+    setEditingMessage(message);
+    setDraft(message.text);
     inputRef.current?.focus();
   };
 
@@ -420,16 +472,16 @@ export function ChatThread({
   const handleCopy = async (message: Message) => {
     if (!message.text?.trim()) return;
     await Clipboard.setStringAsync(message.text);
-    setCopiedNotice(true);
-    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-    copyTimerRef.current = setTimeout(() => {
-      setCopiedNotice(false);
-    }, 1600);
+    showStatusNotice('Copied');
   };
 
   const handleDelete = (message: Message, mode: DeleteMessageMode) => {
     if (replyingTo?.messageId === message.id) {
       setReplyingTo(null);
+    }
+    if (editingMessage?.id === message.id) {
+      setEditingMessage(null);
+      setDraft('');
     }
     void deleteMessage(conversationId, message.id, mode);
   };
@@ -531,7 +583,7 @@ export function ChatThread({
           </Pressable>
         </View>
 
-        {copiedNotice && (
+        {statusNotice && (
           <View
             style={[
               styles.copiedPill,
@@ -544,7 +596,7 @@ export function ChatThread({
           >
             <Ionicons name="checkmark" size={14} color={colors.primary} />
             <Text style={[styles.copiedText, { color: colors.primary }]}>
-              Copied
+              {statusNotice}
             </Text>
           </View>
         )}
@@ -632,7 +684,7 @@ export function ChatThread({
                   currentUserId={user?.id ?? ''}
                   readReceiptsEnabled={user?.privacy?.readReceipts ?? true}
                   onReact={handleReact}
-                  onOpenActions={setActionMessage}
+                  onOpenActions={handleOpenMessageActions}
                   onOpenImage={setLightboxMessage}
                 />
               </>
@@ -723,6 +775,45 @@ export function ChatThread({
           </Pressable>
         )}
       </View>
+
+      {/* Editing Message Banner */}
+      {editingMessage && (
+        <View
+          style={[
+            styles.replyBar,
+            glassWebBlur,
+            {
+              backgroundColor: glass.headerBg,
+              borderTopColor: glass.cardBorder,
+            },
+          ]}
+        >
+          <View
+            style={[styles.replyAccent, { backgroundColor: colors.primary }]}
+          />
+          <View style={styles.replyBody}>
+            <Text style={[styles.replyTitle, { color: colors.primary }]}>
+              Editing message
+            </Text>
+            <Text
+              numberOfLines={1}
+              style={[styles.replySnippet, { color: colors.textSecondary }]}
+            >
+              {editingMessage.text}
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => {
+              setEditingMessage(null);
+              setDraft('');
+            }}
+            hitSlop={10}
+            style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
+          >
+            <Ionicons name="close" size={18} color={colors.textSecondary} />
+          </Pressable>
+        </View>
+      )}
 
       {/* Reply / Quote Banner */}
       {replyingTo && (
@@ -956,7 +1047,11 @@ export function ChatThread({
                 end={{ x: 1, y: 1 }}
                 style={styles.sendButton}
               >
-                <Ionicons name="send" size={16} color="#FFFFFF" />
+                <Ionicons
+                  name={editingMessage ? 'checkmark' : 'send'}
+                  size={editingMessage ? 18 : 16}
+                  color="#FFFFFF"
+                />
               </LinearGradient>
             </Pressable>
           ) : (
@@ -1068,6 +1163,7 @@ export function ChatThread({
       <MessageActionsModal
         key={`msg-actions-${actionMessage?.id ?? 'closed'}`}
         message={actionMessage}
+        anchor={actionAnchor}
         currentUserId={user?.id ?? ''}
         senderName={
           actionMessage
@@ -1077,12 +1173,18 @@ export function ChatThread({
               )
             : ''
         }
-        onClose={() => setActionMessage(null)}
+        onClose={handleCloseMessageActions}
         onReact={(emoji) => {
           if (actionMessage) handleReact(actionMessage, emoji);
         }}
         onReply={() => {
           if (actionMessage) handleReply(actionMessage);
+        }}
+        onForward={() => {
+          if (actionMessage) setForwardingMessage(actionMessage);
+        }}
+        onEdit={() => {
+          if (actionMessage) handleStartEdit(actionMessage);
         }}
         onToggleStar={() => {
           if (actionMessage) {
@@ -1094,6 +1196,29 @@ export function ChatThread({
         }}
         onDelete={(mode) => {
           if (actionMessage) handleDelete(actionMessage, mode);
+        }}
+      />
+
+      {/* Forward Message Modal */}
+      <ForwardMessageModal
+        key={`forward-${forwardingMessage?.id ?? 'closed'}`}
+        message={forwardingMessage}
+        currentConversationId={conversationId}
+        conversations={conversations}
+        directoryUsers={directoryUsers}
+        onClose={() => setForwardingMessage(null)}
+        onForward={async (convIds, userIds) => {
+          if (!forwardingMessage) return;
+          const sentCount = await forwardMessage(
+            forwardingMessage,
+            convIds,
+            userIds
+          );
+          if (sentCount > 0) {
+            showStatusNotice(
+              sentCount === 1 ? 'Forwarded' : `Forwarded (${sentCount})`
+            );
+          }
         }}
       />
 

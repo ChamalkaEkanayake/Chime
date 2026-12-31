@@ -54,6 +54,11 @@ export interface IChatService {
     senderId: string,
     options: SendMessageOptions
   ): Promise<Message>;
+  editMessage(
+    conversationId: string,
+    messageId: string,
+    newText: string
+  ): Promise<Message[]>;
   toggleReaction(
     conversationId: string,
     messageId: string,
