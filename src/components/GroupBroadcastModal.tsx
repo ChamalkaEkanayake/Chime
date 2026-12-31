@@ -23,6 +23,7 @@ import {
   spacing,
 } from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
+import { matchesUserQuery } from '@/services/mockChatService';
 import type { ConversationPreview, User } from '@/types/chat';
 
 export type GroupBroadcastMode = 'group' | 'broadcast';
@@ -57,13 +58,7 @@ export function GroupBroadcastModal({
   const [submitting, setSubmitting] = useState(false);
 
   const filteredUsers = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return users;
-    return users.filter(
-      (u) =>
-        u.displayName.toLowerCase().includes(q) ||
-        u.username.toLowerCase().includes(q)
-    );
+    return users.filter((u) => matchesUserQuery(u, query));
   }, [users, query]);
 
   if (!mode) return null;
@@ -228,7 +223,7 @@ export function GroupBroadcastModal({
               <TextInput
                 value={query}
                 onChangeText={setQuery}
-                placeholder="Search contacts..."
+                placeholder="Search by email, @username, or name..."
                 placeholderTextColor={colors.textMuted}
                 style={[styles.textInput, { color: colors.text }]}
               />
@@ -271,7 +266,7 @@ export function GroupBroadcastModal({
                       numberOfLines={1}
                       style={[styles.userMeta, { color: colors.textSecondary }]}
                     >
-                      @{item.username}
+                      @{item.username} • {item.email}
                     </Text>
                   </View>
                   <View

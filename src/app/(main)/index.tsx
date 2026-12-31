@@ -43,6 +43,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { useChat } from '@/context/ChatContext';
 import { useTheme } from '@/context/ThemeContext';
+import { matchesUserQuery } from '@/services/mockChatService';
 import type { ConversationPreview, User } from '@/types/chat';
 
 const SPLIT_BREAKPOINT = 768;
@@ -130,8 +131,7 @@ export default function ChatsHomeScreen() {
     if (!q) return scoped;
     return scoped.filter(
       ({ peer, conversation }) =>
-        peer.displayName.toLowerCase().includes(q) ||
-        peer.username.toLowerCase().includes(q) ||
+        matchesUserQuery(peer, q) ||
         (conversation.lastMessageText ?? '').toLowerCase().includes(q)
     );
   }, [conversations, searchQuery, isShowingArchived]);
@@ -302,7 +302,7 @@ export default function ChatsHomeScreen() {
               <TextInput
                 value={searchQuery}
                 onChangeText={setSearchQuery}
-                placeholder="Search chats or @username..."
+                placeholder="Search chats, email, or @username..."
                 placeholderTextColor={colors.textMuted}
                 style={[styles.searchInput, { color: colors.text }]}
               />

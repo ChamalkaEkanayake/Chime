@@ -21,6 +21,7 @@ import {
   spacing,
 } from '@/constants/theme';
 import { useTheme } from '@/context/ThemeContext';
+import { matchesUserQuery } from '@/services/mockChatService';
 import type { User } from '@/types/chat';
 
 interface BlockUserModalProps {
@@ -43,15 +44,9 @@ export function BlockUserModal({
   const [query, setQuery] = useState('');
 
   const availableUsers = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return users.filter((u) => {
-      if (blockedUserIds.includes(u.id)) return false;
-      if (!q) return true;
-      return (
-        u.displayName.toLowerCase().includes(q) ||
-        u.username.toLowerCase().includes(q)
-      );
-    });
+    return users.filter(
+      (u) => !blockedUserIds.includes(u.id) && matchesUserQuery(u, query)
+    );
   }, [users, blockedUserIds, query]);
 
   return (
@@ -106,7 +101,7 @@ export function BlockUserModal({
             <TextInput
               value={query}
               onChangeText={setQuery}
-              placeholder="Search contact to block..."
+              placeholder="Search by email, @username, or name..."
               placeholderTextColor={colors.textMuted}
               style={[styles.searchInput, { color: colors.text }]}
             />
