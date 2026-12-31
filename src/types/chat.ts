@@ -81,6 +81,7 @@ export interface SendMessageOptions {
   contact?: SharedContactData;
   document?: DocumentAttachmentData;
   replyTo?: MessageReplyRef;
+  isForwarded?: boolean;
 }
 
 export interface PrivacySettings {
@@ -155,6 +156,9 @@ export interface Message {
   isDeletedForEveryone?: boolean;
   isStarred?: boolean;
   starredAt?: string;
+  isEdited?: boolean;
+  editedAt?: string;
+  isForwarded?: boolean;
 }
 
 export interface StarredMessageItem {

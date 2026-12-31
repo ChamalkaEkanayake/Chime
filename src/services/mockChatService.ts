@@ -476,6 +476,7 @@ export class MockChatService implements IChatService {
       createdAt: new Date().toISOString(),
       status: 'delivered',
       ...(options.replyTo ? { replyTo: options.replyTo } : {}),
+      ...(options.isForwarded ? { isForwarded: true } : {}),
     };
 
     const previewText = getMessagePreviewText(newMessage);
@@ -546,6 +547,52 @@ export class MockChatService implements IChatService {
     });
 
     return newMessage;
+  }
+
+  async editMessage(
+    conversationId: string,
+    messageId: string,
+    newText: string
+  ): Promise<Message[]> {
+    const trimmed = newText.trim();
+    if (!trimmed) {
+      throw new Error('Edited message cannot be empty.');
+    }
+
+    const ownerId = this.resolveOwner(conversationId);
+    const store = await loadStore(ownerId);
+    const existingMessages = store.messagesByConv[conversationId] ?? [];
+    const now = new Date().toISOString();
+
+    const nextMessages = existingMessages.map((msg) => {
+      if (msg.id !== messageId || msg.isDeletedForEveryone) return msg;
+      return {
+        ...msg,
+        text: trimmed,
+        isEdited: true,
+        editedAt: now,
+      };
+    });
+
+    const newest = nextMessages[nextMessages.length - 1];
+    const updatedConversations =
+      newest?.id === messageId
+        ? store.conversations.map((conv) =>
+            conv.id === conversationId
+              ? { ...conv, lastMessageText: getMessagePreviewText(newest) }
+              : conv
+          )
+        : store.conversations;
+
+    await saveStore(ownerId, {
+      conversations: updatedConversations,
+      messagesByConv: {
+        ...store.messagesByConv,
+        [conversationId]: nextMessages,
+      },
+    });
+
+    return nextMessages;
   }
 
   async toggleReaction(

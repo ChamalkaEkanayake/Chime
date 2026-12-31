@@ -44,6 +44,16 @@ interface ChatContextValue {
     conversationId: string,
     options: SendMessageOptions
   ) => Promise<void>;
+  editMessage: (
+    conversationId: string,
+    messageId: string,
+    newText: string
+  ) => Promise<void>;
+  forwardMessage: (
+    message: Message,
+    targetConversationIds: string[],
+    targetUserIds?: string[]
+  ) => Promise<number>;
   toggleReaction: (
     conversationId: string,
     messageId: string,
@@ -394,6 +404,95 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     [user, conversations]
   );
 
+  const editMessage = useCallback(
+    async (conversationId: string, messageId: string, newText: string) => {
+      if (!user) return;
+      const updatedMessages = await chatService.editMessage(
+        conversationId,
+        messageId,
+        newText
+      );
+      setMessagesByConversation((prev) => ({
+        ...prev,
+        [conversationId]: updatedMessages,
+      }));
+      const [refreshedConvs, starredList, backup] = await Promise.all([
+        chatService.listConversations(user.id),
+        chatService.listStarredMessages(user.id),
+        chatService.getBackupInfo(user.id),
+      ]);
+      setConversations(refreshedConvs);
+      setStarredMessages(starredList);
+      setBackupInfo(backup);
+    },
+    [user]
+  );
+
+  const forwardMessage = useCallback(
+    async (
+      message: Message,
+      targetConversationIds: string[],
+      targetUserIds: string[] = []
+    ): Promise<number> => {
+      if (!user || message.isDeletedForEveryone || message.isViewOnce) {
+        return 0;
+      }
+
+      const resolvedConvIds = new Set<string>(targetConversationIds);
+      for (const peerId of targetUserIds) {
+        const preview = await chatService.getOrCreateConversation(
+          user.id,
+          peerId
+        );
+        if (!preview.conversation.isLocked) {
+          resolvedConvIds.add(preview.conversation.id);
+        }
+      }
+
+      const options: SendMessageOptions = {
+        text: message.text,
+        imageUri: message.imageUri,
+        imageEdits: message.imageEdits,
+        isHD: message.isHD,
+        voiceNote: message.voiceNote,
+        location: message.location,
+        contact: message.contact,
+        document: message.document,
+        isForwarded: true,
+      };
+
+      const targetIds = Array.from(resolvedConvIds);
+      const sentEntries: { convId: string; sent: Message }[] = [];
+
+      for (const convId of targetIds) {
+        const sent = await chatService.sendMessage(convId, user.id, options);
+        sentEntries.push({ convId, sent });
+      }
+
+      if (sentEntries.length > 0) {
+        setMessagesByConversation((prev) => {
+          const next = { ...prev };
+          for (const { convId, sent } of sentEntries) {
+            if (next[convId]) {
+              next[convId] = [...next[convId], sent];
+            }
+          }
+          return next;
+        });
+
+        const [refreshedConvs, backup] = await Promise.all([
+          chatService.listConversations(user.id),
+          chatService.getBackupInfo(user.id),
+        ]);
+        setConversations(refreshedConvs);
+        setBackupInfo(backup);
+      }
+
+      return sentEntries.length;
+    },
+    [user]
+  );
+
   const toggleReaction = useCallback(
     async (conversationId: string, messageId: string, emoji: string) => {
       if (!user) return;
@@ -659,6 +758,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       createGroup,
       createBroadcastList,
       sendMessage,
+      editMessage,
+      forwardMessage,
       toggleReaction,
       deleteMessage,
       markViewOnceOpened,
@@ -697,6 +798,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       createGroup,
       createBroadcastList,
       sendMessage,
+      editMessage,
+      forwardMessage,
       toggleReaction,
       deleteMessage,
       markViewOnceOpened,
