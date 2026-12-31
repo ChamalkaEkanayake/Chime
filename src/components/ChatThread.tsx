@@ -82,12 +82,14 @@ interface ChatThreadProps {
   preview: ConversationPreview;
   showBackButton?: boolean;
   onBack?: () => void;
+  onChatLocked?: (conversationId: string) => void;
 }
 
 export function ChatThread({
   preview,
   showBackButton = false,
   onBack,
+  onChatLocked,
 }: ChatThreadProps) {
   const { colors, isDark } = useTheme();
   const glass = getGlassTokens(isDark);
@@ -97,6 +99,7 @@ export function ChatThread({
     messagesByConversation,
     typingConversationIds,
     blockedUserIds,
+    hasChatLockPin,
     loadMessages,
     markConversationRead,
     sendMessage,
@@ -107,6 +110,8 @@ export function ChatThread({
     togglePinConversation,
     toggleMuteConversation,
     toggleArchiveConversation,
+    lockConversation,
+    unlockConversation,
     deleteConversation,
     blockUser,
     unblockUser,
@@ -1004,6 +1009,7 @@ export function ChatThread({
         preview={preview}
         messages={messages}
         isBlocked={isBlocked}
+        hasLockPin={hasChatLockPin}
         onClose={() => setContactInfoOpen(false)}
         onFocusComposer={() => {
           inputRef.current?.focus();
@@ -1023,6 +1029,15 @@ export function ChatThread({
             void unblockUser(preview.peer.id);
           } else {
             void blockUser(preview.peer.id);
+          }
+        }}
+        onLockChat={(pin) => lockConversation(conversationId, pin)}
+        onUnlockChat={() => unlockConversation(conversationId)}
+        onLocked={() => {
+          if (onChatLocked) {
+            onChatLocked(conversationId);
+          } else if (onBack) {
+            onBack();
           }
         }}
         onDeleteChat={() => {

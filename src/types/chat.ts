@@ -178,6 +178,8 @@ export interface Conversation {
   pinnedAt?: string;
   isMuted?: boolean;
   isArchived?: boolean;
+  isLocked?: boolean;
+  lockedAt?: string;
 }
 
 export interface ConversationPreview {

@@ -68,6 +68,8 @@ const messagesKey = (userId: string) => `chime.mock.messages.${userId}.v1`;
 const googleBackupKey = (userId: string) =>
   `chime.mock.google_backup.${userId}.v1`;
 const blockedUsersKey = (userId: string) => `chime.mock.blocked.${userId}.v1`;
+const chatLockPinKey = (userId: string) =>
+  `chime.mock.chat_lock_pin.${userId}.v1`;
 
 interface ChatStore {
   conversations: Conversation[];
@@ -865,6 +867,68 @@ export class MockChatService implements IChatService {
     };
     await saveStore(currentUserId, nextStore);
     return buildPreviews(nextStore, currentUserId);
+  }
+
+  async hasChatLockPin(currentUserId: string): Promise<boolean> {
+    try {
+      const pin = await AsyncStorage.getItem(chatLockPinKey(currentUserId));
+      return Boolean(pin && /^\d{4}$/.test(pin));
+    } catch {
+      return false;
+    }
+  }
+
+  async verifyChatLockPin(
+    currentUserId: string,
+    pin: string
+  ): Promise<boolean> {
+    const cleanPin = pin.trim();
+    if (!/^\d{4}$/.test(cleanPin)) return false;
+    const savedPin = await AsyncStorage.getItem(chatLockPinKey(currentUserId));
+    return Boolean(savedPin && savedPin === cleanPin);
+  }
+
+  async lockConversation(
+    currentUserId: string,
+    conversationId: string,
+    pin: string
+  ): Promise<ConversationPreview[]> {
+    const cleanPin = pin.trim();
+    if (!/^\d{4}$/.test(cleanPin)) {
+      throw new Error('Please enter a valid 4-digit PIN.');
+    }
+    const savedPin = await AsyncStorage.getItem(chatLockPinKey(currentUserId));
+    if (savedPin && savedPin !== cleanPin) {
+      throw new Error('Incorrect 4-digit PIN. Use your saved Chat Lock PIN.');
+    }
+    if (!savedPin) {
+      await AsyncStorage.setItem(chatLockPinKey(currentUserId), cleanPin);
+    }
+    return this.updateConversationFlag(
+      currentUserId,
+      conversationId,
+      (conv) => ({
+        ...conv,
+        isLocked: true,
+        isPinned: false,
+        lockedAt: new Date().toISOString(),
+      })
+    );
+  }
+
+  async unlockConversation(
+    currentUserId: string,
+    conversationId: string
+  ): Promise<ConversationPreview[]> {
+    return this.updateConversationFlag(
+      currentUserId,
+      conversationId,
+      (conv) => ({
+        ...conv,
+        isLocked: false,
+        lockedAt: undefined,
+      })
+    );
   }
 
   async listBlockedUserIds(currentUserId: string): Promise<string[]> {

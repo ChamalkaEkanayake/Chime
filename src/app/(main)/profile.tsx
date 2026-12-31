@@ -26,6 +26,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/Avatar';
 import { BlockUserModal } from '@/components/BlockUserModal';
+import { ChatLockPinModal } from '@/components/ChatLockPinModal';
 import { ChatWallpaper } from '@/components/ChatWallpaper';
 import { EditProfileModal } from '@/components/EditProfileModal';
 import { GoogleAccountModal } from '@/components/GoogleAccountModal';
@@ -168,11 +169,14 @@ export default function ProfileScreen() {
     isBackingUp,
     directoryUsers,
     blockedUserIds,
+    hasChatLockPin,
     starredMessages,
     connectGoogleAccount,
     disconnectGoogleAccount,
     updateBackupSettings,
     runChatBackup,
+    unlockConversation,
+    verifyChatLockPin,
     blockUser,
     unblockUser,
   } = useChat();
@@ -181,6 +185,8 @@ export default function ProfileScreen() {
   const [editOpen, setEditOpen] = useState(false);
   const [googleModalOpen, setGoogleModalOpen] = useState(false);
   const [blockModalOpen, setBlockModalOpen] = useState(false);
+  const [lockedSectionUnlocked, setLockedSectionUnlocked] = useState(false);
+  const [unlockPinModalOpen, setUnlockPinModalOpen] = useState(false);
   const [backupNotice, setBackupNotice] = useState<string | null>(null);
   const [importingWallpaper, setImportingWallpaper] = useState(false);
   const [prefs, setPrefs] = useState<AppPreferences>(DEFAULT_APP_PREFS);
@@ -203,8 +209,15 @@ export default function ProfileScreen() {
     mobileTabsRef.current?.scrollTo({ x: nextX, animated: false });
   };
 
-  const handleSelectMobileTab = (id: ProfileSectionId) => {
+  const selectSectionTab = (id: ProfileSectionId) => {
     setActiveTab(id);
+    if (id !== 'privacy') {
+      setLockedSectionUnlocked(false);
+    }
+  };
+
+  const handleSelectMobileTab = (id: ProfileSectionId) => {
+    selectSectionTab(id);
     const layout = tabItemOffsetsRef.current[id];
     const { viewportWidth, contentWidth } = tabsMetricsRef.current;
     if (layout && viewportWidth > 0) {
@@ -238,6 +251,13 @@ export default function ProfileScreen() {
       active = false;
     };
   }, []);
+
+  const lockedConversations = useMemo(
+    () => conversations.filter((c) => Boolean(c.conversation.isLocked)),
+    [conversations]
+  );
+
+  const visibleConversationsCount = conversations.length - lockedConversations.length;
 
   const currentSection = useMemo(
     () =>
@@ -490,7 +510,7 @@ export default function ProfileScreen() {
                 return (
                   <Pressable
                     key={sec.id}
-                    onPress={() => setActiveTab(sec.id)}
+                    onPress={() => selectSectionTab(sec.id)}
                     style={({ pressed }) => [
                       styles.railNavItem,
                       selected && webSubtleBlur,
@@ -812,7 +832,7 @@ export default function ProfileScreen() {
                           <Text
                             style={[styles.kpiValue, { color: colors.text }]}
                           >
-                            {conversations.length}
+                            {visibleConversationsCount}
                           </Text>
                           <Text
                             style={[
@@ -1183,6 +1203,189 @@ export default function ProfileScreen() {
                             </View>
                           ))}
                       </View>
+                    )}
+                  </View>
+
+                  {/* Locked Chats Section */}
+                  <View style={glassCardStyle}>
+                    <View style={styles.blockedHeaderRow}>
+                      <View style={styles.rowLeft}>
+                        <View
+                          style={[
+                            styles.rowIconWrap,
+                            { backgroundColor: glass.pillActiveBg },
+                          ]}
+                        >
+                          <Ionicons
+                            name={
+                              lockedSectionUnlocked
+                                ? 'lock-open-outline'
+                                : 'lock-closed-outline'
+                            }
+                            size={18}
+                            color={colors.primary}
+                          />
+                        </View>
+                        <View style={styles.rowText}>
+                          <Text
+                            style={[styles.rowTitle, { color: colors.text }]}
+                          >
+                            Locked Chats
+                          </Text>
+                          <Text
+                            style={[
+                              styles.rowDescription,
+                              { color: colors.textSecondary },
+                            ]}
+                          >
+                            {lockedConversations.length === 0
+                              ? 'No locked chats yet'
+                              : lockedSectionUnlocked
+                                ? `${lockedConversations.length} locked ${lockedConversations.length === 1 ? 'chat' : 'chats'} visible`
+                                : `${lockedConversations.length} hidden ${lockedConversations.length === 1 ? 'chat' : 'chats'} • PIN required`}
+                          </Text>
+                        </View>
+                      </View>
+
+                      {lockedConversations.length > 0 && (
+                        <Pressable
+                          onPress={() => {
+                            if (lockedSectionUnlocked) {
+                              setLockedSectionUnlocked(false);
+                            } else {
+                              setUnlockPinModalOpen(true);
+                            }
+                          }}
+                          style={({ pressed }) => [
+                            styles.blockAddBtn,
+                            {
+                              backgroundColor: colors.primarySoft,
+                              borderColor: colors.border,
+                              opacity: pressed ? 0.78 : 1,
+                            },
+                          ]}
+                        >
+                          <Ionicons
+                            name={
+                              lockedSectionUnlocked
+                                ? 'eye-off-outline'
+                                : 'key-outline'
+                            }
+                            size={14}
+                            color={colors.primary}
+                          />
+                          <Text
+                            style={[
+                              styles.blockAddText,
+                              { color: colors.primary },
+                            ]}
+                          >
+                            {lockedSectionUnlocked ? 'Hide' : 'Unlock'}
+                          </Text>
+                        </Pressable>
+                      )}
+                    </View>
+
+                    {lockedConversations.length === 0 ? (
+                      <View
+                        style={[
+                          styles.lockedEmptyHint,
+                          { borderTopColor: colors.divider },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.lockedEmptyText,
+                            { color: colors.textMuted },
+                          ]}
+                        >
+                          To lock a chat, open the conversation → tap the
+                          contact header → choose &ldquo;Lock this chat&rdquo;.
+                        </Text>
+                      </View>
+                    ) : (
+                      lockedSectionUnlocked && (
+                        <View
+                          style={[
+                            styles.blockedListWrap,
+                            { borderTopColor: colors.divider },
+                          ]}
+                        >
+                          {lockedConversations.map((item) => (
+                            <Pressable
+                              key={item.conversation.id}
+                              onPress={() =>
+                                router.push({
+                                  pathname: '/chat/[id]',
+                                  params: { id: item.conversation.id },
+                                })
+                              }
+                              style={({ pressed }) => [
+                                styles.blockedUserRow,
+                                {
+                                  borderBottomColor: colors.divider,
+                                  backgroundColor: pressed
+                                    ? glass.pillBg
+                                    : 'transparent',
+                                },
+                              ]}
+                            >
+                              <Avatar
+                                name={item.peer.displayName}
+                                color={item.peer.avatarColor}
+                                imageUri={item.peer.avatarUri}
+                                size={38}
+                              />
+                              <View style={styles.blockedUserMeta}>
+                                <Text
+                                  numberOfLines={1}
+                                  style={[
+                                    styles.blockedUserName,
+                                    { color: colors.text },
+                                  ]}
+                                >
+                                  {item.peer.displayName}
+                                </Text>
+                                <Text
+                                  numberOfLines={1}
+                                  style={[
+                                    styles.blockedUserHandle,
+                                    { color: colors.textSecondary },
+                                  ]}
+                                >
+                                  {item.conversation.lastMessageText ||
+                                    `@${item.peer.username}`}
+                                </Text>
+                              </View>
+                              <Pressable
+                                onPress={(e) => {
+                                  e.stopPropagation?.();
+                                  void unlockConversation(
+                                    item.conversation.id
+                                  );
+                                }}
+                                style={({ pressed }) => [
+                                  styles.unblockChip,
+                                  {
+                                    backgroundColor: colors.surfaceMuted,
+                                    borderColor: colors.border,
+                                    opacity: pressed ? 0.75 : 1,
+                                  },
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.unblockChipText,
+                                    { color: colors.primary },
+                                  ]}
+                                >
+                                  Unlock
+                                </Text>
+                              </Pressable>
+                            </Pressable>
+                          ))}
+                        </View>
+                      )
                     )}
                   </View>
                 </View>
@@ -2073,6 +2276,21 @@ export default function ProfileScreen() {
           void blockUser(peerId);
         }}
       />
+
+      <ChatLockPinModal
+        key={`privacy-unlock-${unlockPinModalOpen ? 'open' : 'closed'}`}
+        visible={unlockPinModalOpen}
+        mode="unlock"
+        hasExistingPin={hasChatLockPin}
+        onClose={() => setUnlockPinModalOpen(false)}
+        onSubmitPin={async (pin) => {
+          const ok = await verifyChatLockPin(pin);
+          if (!ok) {
+            throw new Error('Incorrect 4-digit PIN. Please try again.');
+          }
+          setLockedSectionUnlocked(true);
+        }}
+      />
     </SafeAreaView>
   );
 }
@@ -2624,6 +2842,15 @@ const styles = StyleSheet.create({
   unblockChipText: {
     fontSize: 12,
     fontWeight: '700',
+  },
+  lockedEmptyHint: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 12,
+  },
+  lockedEmptyText: {
+    fontSize: 12,
+    lineHeight: 17,
   },
   livePreviewCard: {
     padding: spacing.lg,
